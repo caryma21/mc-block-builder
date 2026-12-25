@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:singlefile": "tsc --noEmit && vite build --config vite.singlefile.config.ts && cp dist-single/index.html dist-single/我的世界方块小镇.html",
+    "build:singlefile": "tsc --noEmit && vite build --config vite.singlefile.config.ts && cp dist-single/index.html dist-single/我的世界_Cyan的方块小镇.html",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run"
   },
