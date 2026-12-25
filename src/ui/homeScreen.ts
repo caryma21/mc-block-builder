@@ -55,9 +55,9 @@ export function renderHomeScreen(
 
         <button class="mode-card dex" id="btn-dex">
           <div class="mode-icon">📖</div>
-          <h2>全角色方块图鉴</h2>
-          <p>360° 欣赏苦力怕、末影人、美西螈、末影龙等全系列 3D 角色，还能戳一戳！</p>
-          <span class="mode-stat">已收集 ${effectiveUnlockedCount} / ${MOB_ROSTER.length} 位</span>
+          <h2>经典角色大百科</h2>
+          <p>全 36 位经典角色 3D 旋转观赏 + 详细习性、建房秘籍、冷知识与语音朗读！</p>
+          <span class="mode-stat">全部开放阅读 · 已入住 ${effectiveUnlockedCount}/${MOB_ROSTER.length}</span>
         </button>
       </div>
 

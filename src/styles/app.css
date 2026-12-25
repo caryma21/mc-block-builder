@@ -358,33 +358,182 @@ button:disabled {
   color: #d97706;
 }
 
-/* ==================== Encyclopedia (36 Mobs 3D) ==================== */
+/* ==================== Encyclopedia (36 Mobs 3D Guidebook) ==================== */
+.dex-collected-pill {
+  background: rgba(250, 204, 21, 0.22);
+  border: 1.5px solid rgba(250, 204, 21, 0.65);
+  color: #fef08a;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
 .dex-layout {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(280px, 380px) 1fr;
+  grid-template-columns: minmax(320px, 430px) 1fr;
   gap: 16px;
 }
 
 .dex-stage-panel {
-  background: rgba(15, 23, 42, 0.65);
+  background: rgba(15, 23, 42, 0.72);
   border-radius: 22px;
   padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-height: 0;
   border: 2px solid rgba(255, 255, 255, 0.14);
 }
 
 .dex-canvas-wrap {
   width: 100%;
-  height: 250px;
+  height: 215px;
+  flex-shrink: 0;
   border-radius: 16px;
   overflow: hidden;
   background: radial-gradient(circle at 50% 40%, #3b82f6 0%, #1e1b4b 100%);
   position: relative;
   touch-action: none;
+}
+
+.dex-stage-tip {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.55);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.dex-stage-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dex-guide-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.dex-tag-gold {
+  background: rgba(250, 204, 21, 0.22) !important;
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.5);
+}
+
+.dex-quick-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.dex-fact-pill {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 7px 10px;
+  font-size: 13px;
+  color: #f1f5f9;
+  line-height: 1.4;
+}
+
+.dex-section-card {
+  background: rgba(255, 255, 255, 0.09);
+  border-left: 4px solid #38bdf8;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.dex-section-card.tip {
+  border-left-color: #22c55e;
+}
+
+.dex-section-card.fact {
+  border-left-color: #facc15;
+}
+
+.dex-section-card h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+}
+
+.dex-section-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #e2e8f0;
+}
+
+.dex-search-row {
+  display: flex;
+  gap: 8px;
+}
+
+.dex-search-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 23, 42, 0.55);
+  color: #fff;
+  font-size: 15px;
+  font-family: inherit;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.dex-search-input::placeholder {
+  color: #94a3b8;
+}
+
+.dex-search-input:focus {
+  border-color: #38bdf8;
+}
+
+.dex-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 36px 12px;
+  color: #cbd5e1;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.mob-card {
+  position: relative;
+}
+
+.mob-star-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.mob-sub {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 700;
 }
 
 .dex-poke-bubble {

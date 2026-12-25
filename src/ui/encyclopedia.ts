@@ -1,8 +1,18 @@
 import * as THREE from 'three';
 import { buildMobRig, type MobRig } from '../characters/mobBuilder';
+import {
+  GUIDE_FILTERS,
+  MOB_GUIDE_MAP,
+  TEMPERAMENT_LABELS,
+  WORLD_LABELS,
+  buildNarrationText,
+  filterGuideMobs,
+  getAdjacentMobId,
+  type GuideFilterKey,
+} from '../characters/mobGuide';
 import { getMobPortraitDataUrl } from '../characters/mobTextures';
-import { MOB_FACTIONS, MOB_MAP, MOB_ROSTER, getMobsByFaction } from '../characters/roster';
-import type { MobFaction, MobId } from '../core/types';
+import { MOB_MAP, MOB_ROSTER } from '../characters/roster';
+import type { MobId } from '../core/types';
 import { LEVELS } from '../levels/levelData';
 import type { SoundEngine } from '../render/audio';
 import { disposeObject3DResources } from '../render/sceneHelpers';
@@ -13,8 +23,10 @@ export class EncyclopediaView {
   private sound: SoundEngine;
   private onBack: () => void;
 
-  private activeFaction: MobFaction = 'overworld_mobs';
+  private activeFilter: GuideFilterKey = 'all';
+  private searchQuery = '';
   private selectedMob: MobId = 'creeper';
+  private speaking = false;
 
   // Single persistent WebGLRenderer across entire Encyclopedia lifetime (prevents iPad context exhaustion)
   private renderer: THREE.WebGLRenderer | null = null;
@@ -42,10 +54,9 @@ export class EncyclopediaView {
     this.sound = sound;
     this.onBack = onBack;
     this.selectedMob = initialMob;
-    this.activeFaction = MOB_MAP[initialMob].faction;
 
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.9));
-    const dir = new THREE.DirectionalLight(0xfff6e0, 1.1);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.92));
+    const dir = new THREE.DirectionalLight(0xfff6e0, 1.12);
     dir.position.set(4, 8, 6);
     this.scene.add(dir);
 
@@ -69,30 +80,103 @@ export class EncyclopediaView {
 
   private findUnlockHint(mobId: MobId): string {
     const lv = LEVELS.find((l) => l.unlocks.includes(mobId));
-    return lv ? `通过第 ${lv.id} 关「${lv.title}」即可解锁！` : '开局默认解锁！';
+    return lv ? `通关第 ${lv.id} 关「${lv.title}」可请进家园` : '开局即可请进家园';
+  }
+
+  private stopSpeech(): void {
+    this.speaking = false;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore Safari speechSynthesis quirk
+      }
+    }
+    this.syncSpeakButton();
+  }
+
+  private toggleSpeech(): void {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (this.speaking) {
+      this.stopSpeech();
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(buildNarrationText(this.selectedMob));
+      utter.lang = 'zh-CN';
+      utter.rate = 0.95;
+      utter.pitch = 1.05;
+      utter.onend = () => {
+        this.speaking = false;
+        this.syncSpeakButton();
+      };
+      utter.onerror = () => {
+        this.speaking = false;
+        this.syncSpeakButton();
+      };
+      this.speaking = true;
+      this.syncSpeakButton();
+      window.speechSynthesis.speak(utter);
+    } catch {
+      this.speaking = false;
+      this.syncSpeakButton();
+    }
+  }
+
+  private syncSpeakButton(): void {
+    const btn = this.container.querySelector('#dex-speak-btn') as HTMLButtonElement | null;
+    if (!btn) return;
+    btn.textContent = this.speaking ? '⏹️ 停止朗读' : '🔊 语音朗读';
+  }
+
+  private getFilteredMobs() {
+    return filterGuideMobs(MOB_ROSTER, {
+      filter: this.activeFilter,
+      query: this.searchQuery,
+    });
   }
 
   private mountShellOnce(): void {
+    const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
     this.container.innerHTML = `
       <div class="screen-shell">
         <div class="screen-header">
           <button class="icon-pill-btn" id="dex-back">🏠 返回首页</button>
-          <h1>📖 全角色方块图鉴（${this.unlockedSet.size}/${MOB_ROSTER.length}）</h1>
-          <div style="width:96px;"></div>
+          <h1>📖 我的世界经典角色大百科（全 ${MOB_ROSTER.length} 位）</h1>
+          <span class="dex-collected-pill">⭐ 已入住 ${this.unlockedSet.size}/${MOB_ROSTER.length}</span>
         </div>
 
         <div class="dex-layout">
           <div class="dex-stage-panel">
             <div class="dex-canvas-wrap" id="dex-stage">
               <div class="dex-poke-bubble" id="dex-bubble"></div>
+              <div class="dex-stage-tip">👆 拖动 360° 旋转看立体模型</div>
             </div>
-            <div class="dex-info" id="dex-info"></div>
-            <button class="primary-btn purple" id="dex-poke-btn">
-              👆 戳一戳看专属动作！
-            </button>
+
+            <div class="dex-stage-actions">
+              <button class="icon-pill-btn" id="dex-prev" title="上一位">⬅️</button>
+              <button class="primary-btn purple" id="dex-poke-btn" style="flex:1;">👆 戳一戳</button>
+              ${
+                canSpeak
+                  ? '<button class="primary-btn amber" id="dex-speak-btn">🔊 语音朗读</button>'
+                  : ''
+              }
+              <button class="icon-pill-btn" id="dex-next" title="下一位">➡️</button>
+            </div>
+
+            <div class="dex-guide-scroll" id="dex-info"></div>
           </div>
 
           <div class="dex-list-panel">
+            <div class="dex-search-row">
+              <input
+                type="search"
+                id="dex-search"
+                class="dex-search-input"
+                placeholder="🔍 搜角色或特点（如：苦力怕、末影人、怕水、小猫）"
+              />
+            </div>
             <div class="tab-row" id="dex-tabs"></div>
             <div class="mob-grid" id="dex-grid"></div>
           </div>
@@ -107,7 +191,6 @@ export class EncyclopediaView {
 
     this.container.querySelector('#dex-poke-btn')?.addEventListener('click', () => {
       const mob = MOB_MAP[this.selectedMob];
-      if (!this.unlockedSet.has(mob.id)) return;
       this.pokeTimer = 1.0;
       this.sound.play(`mob_${mob.soundType}`);
       const bubble = this.container.querySelector('#dex-bubble') as HTMLElement | null;
@@ -115,41 +198,95 @@ export class EncyclopediaView {
         bubble.textContent = mob.pokeTextZh;
         bubble.classList.add('visible');
         if (this.bubbleTimer !== null) window.clearTimeout(this.bubbleTimer);
-        this.bubbleTimer = window.setTimeout(() => bubble.classList.remove('visible'), 2200);
+        this.bubbleTimer = window.setTimeout(() => bubble.classList.remove('visible'), 2400);
       }
+    });
+
+    this.container.querySelector('#dex-speak-btn')?.addEventListener('click', () => {
+      this.toggleSpeech();
+    });
+
+    const stepMob = (delta: 1 | -1) => {
+      this.sound.play('ui_click');
+      const filtered = this.getFilteredMobs();
+      const ids = (filtered.length > 0 ? filtered : MOB_ROSTER).map((m) => m.id);
+      this.selectMob(getAdjacentMobId(ids, this.selectedMob, delta));
+    };
+
+    this.container.querySelector('#dex-prev')?.addEventListener('click', () => stepMob(-1));
+    this.container.querySelector('#dex-next')?.addEventListener('click', () => stepMob(1));
+
+    const searchEl = this.container.querySelector('#dex-search') as HTMLInputElement | null;
+    searchEl?.addEventListener('input', () => {
+      this.searchQuery = searchEl.value;
+      this.updateListUI();
     });
 
     const stageEl = this.container.querySelector('#dex-stage') as HTMLElement;
     this.mountStageOnce(stageEl);
   }
 
+  private selectMob(mobId: MobId): void {
+    this.stopSpeech();
+    this.selectedMob = mobId;
+    this.updateSelectionUI();
+    const gridEl = this.container.querySelector('#dex-grid');
+    gridEl?.querySelectorAll('.mob-card').forEach((card) => {
+      card.classList.toggle('selected', (card as HTMLElement).dataset.mob === this.selectedMob);
+    });
+  }
+
   private updateSelectionUI(): void {
     const mob = MOB_MAP[this.selectedMob];
-    const isUnlocked = this.unlockedSet.has(this.selectedMob);
+    const guide = MOB_GUIDE_MAP[this.selectedMob];
+    const world = WORLD_LABELS[guide.world];
+    const temp = TEMPERAMENT_LABELS[guide.temperament];
+    const isCollected = this.unlockedSet.has(this.selectedMob);
 
     const infoEl = this.container.querySelector('#dex-info');
     if (infoEl) {
       infoEl.innerHTML = `
-        <h2>
-          ${isUnlocked ? mob.nameZh : '神秘未解锁角色'}
-          <span class="en-name">${isUnlocked ? mob.nameEn : 'Locked'}</span>
-        </h2>
-        <div class="dex-tags">
-          <span class="dex-tag">📏 身高 ${mob.heightBlocks} 格</span>
-          ${mob.flying ? '<span class="dex-tag">🪽 会飞</span>' : ''}
-          ${mob.fearsWater ? '<span class="dex-tag">💧 怕水</span>' : ''}
-          ${isUnlocked ? '<span class="dex-tag">✅ 已收集</span>' : '<span class="dex-tag">🔒 待解锁</span>'}
+        <div class="dex-info">
+          <h2>
+            ${mob.nameZh}
+            <span class="en-name">${mob.nameEn}</span>
+          </h2>
+          <div class="dex-tags">
+            <span class="dex-tag" style="background:${temp.color};color:#fff;">${temp.labelZh}</span>
+            <span class="dex-tag">${world.icon} ${world.labelZh}</span>
+            <span class="dex-tag">📏 身高 ${mob.heightBlocks} 格</span>
+            ${mob.flying ? '<span class="dex-tag">🪽 会飞</span>' : ''}
+            ${mob.fearsWater ? '<span class="dex-tag">💧 怕水</span>' : ''}
+            <span class="dex-tag ${isCollected ? 'dex-tag-gold' : ''}">
+              ${isCollected ? '⭐ 已入住家园' : `🔒 ${this.findUnlockHint(mob.id)}`}
+            </span>
+          </div>
+
+          <div class="dex-quick-facts">
+            <div class="dex-fact-pill"><b>❤️ 最喜欢：</b>${guide.favoriteZh}</div>
+            <div class="dex-fact-pill"><b>⚡ 小弱点：</b>${guide.weaknessZh}</div>
+          </div>
+
+          <div class="dex-section-card">
+            <h3>✨ 习性与本领</h3>
+            <p>${guide.abilitiesZh}</p>
+          </div>
+
+          <div class="dex-section-card tip">
+            <h3>🏡 建房与相处秘籍</h3>
+            <p>${guide.buildingTipZh}</p>
+          </div>
+
+          <div class="dex-section-card fact">
+            <h3>💡 趣味冷知识</h3>
+            <p>${guide.funFactZh}</p>
+          </div>
         </div>
-        <p class="dex-bio">${isUnlocked ? mob.bioZh : this.findUnlockHint(mob.id)}</p>
       `;
+      infoEl.scrollTop = 0;
     }
 
-    const pokeBtn = this.container.querySelector('#dex-poke-btn') as HTMLButtonElement | null;
-    if (pokeBtn) {
-      pokeBtn.disabled = !isUnlocked;
-    }
-
-    this.swapStageMob(this.selectedMob, isUnlocked);
+    this.swapStageMob(this.selectedMob);
   }
 
   private updateListUI(): void {
@@ -157,33 +294,39 @@ export class EncyclopediaView {
     const gridEl = this.container.querySelector('#dex-grid');
     if (!tabsEl || !gridEl) return;
 
-    tabsEl.innerHTML = MOB_FACTIONS.map((f) => {
-      const count = getMobsByFaction(f.id).filter((m) => this.unlockedSet.has(m.id)).length;
-      const total = getMobsByFaction(f.id).length;
+    tabsEl.innerHTML = GUIDE_FILTERS.map((f) => {
+      const count = filterGuideMobs(MOB_ROSTER, { filter: f.key, query: '' }).length;
       return `
-        <button class="tab-btn ${f.id === this.activeFaction ? 'active' : ''}" data-faction="${f.id}">
-          ${f.icon} ${f.labelZh} (${count}/${total})
+        <button class="tab-btn ${f.key === this.activeFilter ? 'active' : ''}" data-filter="${f.key}">
+          ${f.icon} ${f.labelZh} (${count})
         </button>
       `;
     }).join('');
 
-    const factionMobs = getMobsByFaction(this.activeFaction);
-    gridEl.innerHTML = factionMobs
-      .map((m) => {
-        const open = this.unlockedSet.has(m.id);
-        return `
-          <button class="mob-card ${m.id === this.selectedMob ? 'selected' : ''} ${open ? '' : 'locked'}" data-mob="${m.id}">
-            <img class="pixel-art" src="${getMobPortraitDataUrl(m.id)}" alt="${m.nameZh}" />
-            <span class="mob-name">${open ? m.nameZh : '???'}</span>
-          </button>
-        `;
-      })
-      .join('');
+    const visibleMobs = this.getFilteredMobs();
+    if (visibleMobs.length === 0) {
+      gridEl.innerHTML = `<div class="dex-empty">没有找到匹配的角色，换个关键词试试吧～</div>`;
+    } else {
+      gridEl.innerHTML = visibleMobs
+        .map((m) => {
+          const collected = this.unlockedSet.has(m.id);
+          const world = WORLD_LABELS[MOB_GUIDE_MAP[m.id].world];
+          return `
+            <button class="mob-card ${m.id === this.selectedMob ? 'selected' : ''}" data-mob="${m.id}">
+              ${collected ? '<span class="mob-star-badge" title="已可请进家园">⭐</span>' : ''}
+              <img class="pixel-art" src="${getMobPortraitDataUrl(m.id)}" alt="${m.nameZh}" />
+              <span class="mob-name">${m.nameZh}</span>
+              <span class="mob-sub">${world.icon} ${world.labelZh}</span>
+            </button>
+          `;
+        })
+        .join('');
+    }
 
-    tabsEl.querySelectorAll<HTMLButtonElement>('[data-faction]').forEach((btn) => {
+    tabsEl.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.sound.play('ui_click');
-        this.activeFaction = btn.dataset.faction as MobFaction;
+        this.activeFilter = btn.dataset.filter as GuideFilterKey;
         this.updateListUI();
       });
     });
@@ -191,17 +334,12 @@ export class EncyclopediaView {
     gridEl.querySelectorAll<HTMLButtonElement>('[data-mob]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.sound.play('ui_click');
-        this.selectedMob = btn.dataset.mob as MobId;
-        this.updateSelectionUI();
-        // Update selected class without wiping scroll position
-        gridEl.querySelectorAll('.mob-card').forEach((card) => {
-          card.classList.toggle('selected', (card as HTMLElement).dataset.mob === this.selectedMob);
-        });
+        this.selectMob(btn.dataset.mob as MobId);
       });
     });
   }
 
-  private swapStageMob(mobId: MobId, isUnlocked: boolean): void {
+  private swapStageMob(mobId: MobId): void {
     if (this.currentRig) {
       this.pedestalGroup.remove(this.currentRig.root);
       disposeObject3DResources(this.currentRig.root);
@@ -209,14 +347,6 @@ export class EncyclopediaView {
     }
 
     const rig = buildMobRig(mobId, false);
-    if (!isUnlocked) {
-      const silhouetteMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
-      rig.root.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          obj.material = silhouetteMat;
-        }
-      });
-    }
     this.pedestalGroup.add(rig.root);
     this.currentRig = rig;
 
@@ -302,6 +432,7 @@ export class EncyclopediaView {
   }
 
   dispose(): void {
+    this.stopSpeech();
     cancelAnimationFrame(this.animFrameId);
     if (this.bubbleTimer !== null) {
       window.clearTimeout(this.bubbleTimer);
