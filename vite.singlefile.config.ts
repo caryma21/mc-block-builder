@@ -9,7 +9,9 @@ export default defineConfig({
       name: 'strip-external-manifest-for-singlefile',
       enforce: 'post',
       transformIndexHtml(html) {
-        return html.replace(/<link\s+rel="manifest"[^>]*>\s*/i, '');
+        return html
+          .replace(/<link\s+rel="manifest"[^>]*>\s*/gi, '')
+          .replace(/<link\s+rel="(?:icon|apple-touch-icon)"[^>]*>\s*/gi, '');
       },
     },
   ],

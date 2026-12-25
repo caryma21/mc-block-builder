@@ -290,8 +290,14 @@ export function getMobFaceTexture(mobId: MobId): THREE.Texture | null {
   return tex;
 }
 
+const portraitCache = new Map<MobId, string>();
+
 export function getMobPortraitDataUrl(mobId: MobId): string {
+  const cached = portraitCache.get(mobId);
+  if (cached !== undefined) return cached;
   const canvas = createMobFaceCanvas(mobId);
   if (!canvas) return '';
-  return canvas.toDataURL('image/png');
+  const url = canvas.toDataURL('image/png');
+  portraitCache.set(mobId, url);
+  return url;
 }

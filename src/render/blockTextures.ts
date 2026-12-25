@@ -278,6 +278,81 @@ function createBlockFaceCanvas(blockId: BlockId, face: 'top' | 'side' | 'bottom'
         ctx.fillStyle = '#ffe047';
         ctx.fillRect(7, 5, 2, 2);
         break;
+      case 'crafting_table':
+        if (face === 'top') {
+          ctx.fillStyle = '#7a5228';
+          ctx.fillRect(0, 0, 16, 16);
+          ctx.fillStyle = '#d9b77c';
+          for (let r = 0; r < 3; r++) {
+            for (let c = 0; c < 3; c++) {
+              ctx.fillRect(1 + c * 5, 1 + r * 5, 4, 4);
+            }
+          }
+        } else {
+          drawPlanks(ctx, '#c29b61', '#7a5228', 24);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(3, 5, 3, 6);
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(10, 4, 2, 7);
+        }
+        break;
+      case 'furnace':
+        drawNoiseFill(ctx, '#8c8c8c', '#636363', 25, 0.35);
+        if (face === 'side') {
+          ctx.fillStyle = '#262626';
+          ctx.fillRect(3, 3, 10, 4);
+          ctx.fillRect(3, 9, 10, 5);
+          ctx.fillStyle = '#ff7b1a';
+          ctx.fillRect(4, 10, 8, 3);
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(6, 11, 4, 2);
+        }
+        break;
+      case 'enchanting_table':
+        ctx.fillStyle = '#241436';
+        ctx.fillRect(0, 0, 16, 16);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(2, 2, 12, 12);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(2, 2, 2, 2);
+        ctx.fillRect(12, 2, 2, 2);
+        ctx.fillRect(2, 12, 2, 2);
+        ctx.fillRect(12, 12, 2, 2);
+        break;
+      case 'chest':
+        ctx.fillStyle = '#6e471a';
+        ctx.fillRect(0, 0, 16, 16);
+        ctx.fillStyle = '#c28b3c';
+        ctx.fillRect(1, 1, 14, 14);
+        ctx.fillStyle = '#6e471a';
+        ctx.fillRect(0, 6, 16, 2);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(6, 5, 4, 4);
+        break;
+      case 'cake':
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(0, 7, 16, 9);
+        ctx.fillStyle = '#fffbeb';
+        ctx.fillRect(0, 2, 16, 6);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(3, 3, 3, 2);
+        ctx.fillRect(10, 4, 3, 2);
+        break;
+      case 'lantern':
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, 16, 16);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(4, 2, 8, 12);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(5, 4, 6, 8);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(6, 6, 4, 4);
+        break;
+      case 'pink_carpet':
+        drawNoiseFill(ctx, '#f9a8d4', '#f472b6', 26, 0.3);
+        ctx.strokeStyle = '#fbcfe8';
+        ctx.strokeRect(1.5, 1.5, 13, 13);
+        break;
       default:
         drawNoiseFill(ctx, def.primaryColor, def.secondaryColor, 99, 0.2);
     }
@@ -310,7 +385,7 @@ export function getBlockMaterials(blockId: BlockId): THREE.Material | THREE.Mate
     return mat;
   }
 
-  if (blockId === 'grass' || blockId === 'oak_log' || blockId === 'bookshelf') {
+  if (blockId === 'grass' || blockId === 'oak_log' || blockId === 'bookshelf' || blockId === 'crafting_table') {
     const topTex = makeTexture(createBlockFaceCanvas(blockId, 'top'));
     const sideTex = makeTexture(createBlockFaceCanvas(blockId, 'side'));
     const botTex = makeTexture(createBlockFaceCanvas(blockId, 'bottom'));

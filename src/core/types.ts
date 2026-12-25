@@ -6,9 +6,21 @@ export interface Vec3 {
   z: number;
 }
 
-export type BlockCategory = 'basic' | 'stone' | 'decor' | 'nature';
+export type BlockCategory = 'basic' | 'stone' | 'decor' | 'nature' | 'home';
 
-export type BlockShape = 'cube' | 'torch' | 'flower' | 'door' | 'fence' | 'water' | 'bed';
+export type BlockShape =
+  | 'cube'
+  | 'torch'
+  | 'flower'
+  | 'door'
+  | 'fence'
+  | 'water'
+  | 'bed'
+  | 'enchanting'
+  | 'chest'
+  | 'cake'
+  | 'lantern'
+  | 'carpet';
 
 export type BlockSoundGroup = 'wood' | 'stone' | 'glass' | 'grass' | 'water';
 
@@ -40,7 +52,14 @@ export type BlockId =
   | 'water'
   | 'oak_leaves'
   | 'cherry_leaves'
-  | 'flower';
+  | 'flower'
+  | 'crafting_table'
+  | 'furnace'
+  | 'enchanting_table'
+  | 'chest'
+  | 'cake'
+  | 'lantern'
+  | 'pink_carpet';
 
 export interface BlockDef {
   id: BlockId;

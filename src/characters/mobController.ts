@@ -115,6 +115,12 @@ export class MobController {
     return this.actors.size;
   }
 
+  applySliceY(sliceY: number | null): void {
+    for (const actor of this.actors.values()) {
+      actor.rig.root.visible = sliceY === null || Math.round(actor.y) <= sliceY;
+    }
+  }
+
   pokeMob(actorId: string): MobActor | undefined {
     const actor = this.actors.get(actorId);
     if (!actor) return undefined;
@@ -145,6 +151,32 @@ export class MobController {
       const def = MOB_MAP[actor.mobId];
       actor.animTime += clampedDt * 4;
 
+      // Real Minecraft ecology: Creeper flees nearby Cat; Skeleton flees nearby Wolf!
+      let fleeSpeed = 0;
+      if (grid && !actor.fixedInPlace && (actor.mobId === 'creeper' || actor.mobId === 'skeleton')) {
+        const scarerType = actor.mobId === 'creeper' ? 'cat' : 'wolf';
+        const scareRadius = actor.mobId === 'creeper' ? 3.5 : 3.2;
+        let nearestDist = Infinity;
+        let awayX = 0;
+        let awayZ = 0;
+        for (const other of this.actors.values()) {
+          if (other.mobId !== scarerType) continue;
+          const d = Math.hypot(actor.x - other.x, actor.z - other.z);
+          if (d < scareRadius && d < nearestDist) {
+            nearestDist = d;
+            awayX = actor.x - other.x;
+            awayZ = actor.z - other.z;
+          }
+        }
+        if (nearestDist < scareRadius) {
+          const norm = Math.max(0.01, Math.hypot(awayX, awayZ));
+          actor.targetX = Math.max(0, Math.min(grid.sizeX - 1, actor.x + (awayX / norm) * 2.5));
+          actor.targetZ = Math.max(0, Math.min(grid.sizeZ - 1, actor.z + (awayZ / norm) * 2.5));
+          actor.waitTimer = 0;
+          fleeSpeed = 2.2;
+        }
+      }
+
       // Wander on valid grid cells
       let moving = false;
       if (grid && !actor.fixedInPlace) {
@@ -153,7 +185,7 @@ export class MobController {
         const dist = Math.hypot(dx, dz);
         if (dist > 0.05) {
           moving = true;
-          const speed = def.flying ? 1.6 : 1.1;
+          const speed = fleeSpeed > 0 ? fleeSpeed : def.flying ? 1.6 : 1.1;
           const step = Math.min(dist, speed * clampedDt);
           actor.x += (dx / dist) * step;
           actor.z += (dz / dist) * step;

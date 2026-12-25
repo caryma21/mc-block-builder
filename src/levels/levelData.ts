@@ -246,7 +246,7 @@ const level3: LevelDef = {
   title: '美西螈的小拱桥',
   hostMob: 'axolotl',
   introZh: '清澈的小河挡住了路！搭一座跨过河面、不堵住河水的阶梯小拱桥吧！',
-  hintZh: '在两岸先搭 1 格高台阶，再在河面上方第 2 层架起桥面，下方留空让美西螈游过去！',
+  hintZh: '小技巧：可以先在河里临时垫一块木板方便往上搭桥面，等第 2 层桥面铺好后再拆掉底下垫的那块，河道就畅通啦！',
   gridSize: 10,
   biome: 'grass',
   initialTime: 'day',

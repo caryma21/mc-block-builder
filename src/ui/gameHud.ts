@@ -16,6 +16,7 @@ import { EQUIPPABLE_ITEMS, ITEM_GUIDE_MAP, type ItemId } from '../items/itemGuid
 import { getItemIconDataUrl } from '../items/itemTextures';
 import type { LevelDef } from '../levels/levelData';
 import { getBlockIconDataUrl } from '../render/blockTextures';
+import { HOUSE_TEMPLATES, type HouseTemplateId } from '../render/houseTemplates';
 import { BIOMES } from '../render/sceneHelpers';
 import { escapeHtml, formatSliceLabel } from './uiUtils';
 
@@ -64,6 +65,7 @@ export interface GameHudCallbacks {
   onResetCamera: () => void;
   onToggleGoalCollapsed: () => void;
   onCycleBiome: () => void;
+  onOpenTemplates: () => void;
   onOpenSaveModal: () => void;
   onTakePhoto: () => void;
 }
@@ -223,6 +225,7 @@ export function renderGameHud(
             `
             : `
               <button class="hud-btn" id="hud-biome">${biomeInfo.icon} ${biomeInfo.nameZh}</button>
+              <button class="hud-btn" id="hud-templates">🏰 模板</button>
               <button class="hud-btn" id="hud-save">💾 存档</button>
               <button class="hud-btn" id="hud-photo">📷 拍照</button>
             `
@@ -288,6 +291,7 @@ export function renderGameHud(
   overlayRoot.querySelector('#hud-ghost')?.addEventListener('click', cb.onToggleGhost);
   overlayRoot.querySelector('#hud-reset')?.addEventListener('click', cb.onResetLevel);
   overlayRoot.querySelector('#hud-biome')?.addEventListener('click', cb.onCycleBiome);
+  overlayRoot.querySelector('#hud-templates')?.addEventListener('click', cb.onOpenTemplates);
   overlayRoot.querySelector('#hud-save')?.addEventListener('click', cb.onOpenSaveModal);
   overlayRoot.querySelector('#hud-photo')?.addEventListener('click', cb.onTakePhoto);
   overlayRoot.querySelector('#hud-goal-toggle')?.addEventListener('click', cb.onToggleGoalCollapsed);
@@ -467,5 +471,46 @@ export function showPhotoModal(root: HTMLElement, dataUrl: string): void {
     if (e.target === backdrop) backdrop.remove();
   });
   backdrop.querySelector('#photo-close')?.addEventListener('click', () => backdrop.remove());
+  root.appendChild(backdrop);
+}
+
+export function showTemplateModal(
+  root: HTMLElement,
+  onSelectTemplate: (templateId: HouseTemplateId) => void,
+): void {
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  const cards = HOUSE_TEMPLATES.map(
+    (t) => `
+      <button class="save-slot-card" data-tpl="${t.id}" style="text-align:left;cursor:pointer;background:#f8fafc;">
+        <div style="font-size:32px;line-height:1;">${t.icon}</div>
+        <strong style="font-size:16px;">${t.nameZh}</strong>
+        <div style="font-size:13px;color:#475569;line-height:1.45;">${t.descZh}</div>
+      </button>
+    `,
+  ).join('');
+
+  backdrop.innerHTML = `
+    <div class="modal-card">
+      <h2>🏰 一键梦幻小屋模板</h2>
+      <p style="margin:0;font-size:13px;color:#64748b;">
+        选一个喜欢的毛坯小屋起步，生成后每一块积木都可以自由拆改、加盖二楼或摆新家具！
+      </p>
+      <div style="display:flex;flex-direction:column;gap:10px;">${cards}</div>
+      <div class="modal-actions">
+        <button class="icon-pill-btn" id="tpl-close">取消</button>
+      </div>
+    </div>
+  `;
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) backdrop.remove();
+  });
+  backdrop.querySelector('#tpl-close')?.addEventListener('click', () => backdrop.remove());
+  backdrop.querySelectorAll<HTMLButtonElement>('[data-tpl]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      onSelectTemplate(btn.dataset.tpl as HouseTemplateId);
+      backdrop.remove();
+    });
+  });
   root.appendChild(backdrop);
 }

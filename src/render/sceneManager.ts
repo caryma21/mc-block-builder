@@ -256,6 +256,7 @@ export class SceneManager {
 
   setSliceY(sliceY: number | null): void {
     this.sliceY = sliceY;
+    this.mobController.applySliceY(sliceY);
     if (this.grid) {
       this.syncGrid(this.grid);
     }
@@ -579,6 +580,17 @@ export class SceneManager {
     this.raycaster.setFromCamera(ndc, this.camera);
     const hits = this.raycaster.intersectObjects(this.mobController.group.children, true);
     for (const hit of hits) {
+      // Skip mobs hidden by roof cutaway
+      let visible = true;
+      let cur: THREE.Object3D | null = hit.object;
+      while (cur) {
+        if (!cur.visible) {
+          visible = false;
+          break;
+        }
+        cur = cur.parent;
+      }
+      if (!visible) continue;
       const actorId = hit.object.userData.actorId as string | undefined;
       const mobId = hit.object.userData.mobId as MobId | undefined;
       if (actorId && mobId) return { actorId, mobId };
@@ -754,6 +766,9 @@ export class SceneManager {
       if (obj.userData.isFlame) {
         const s = 0.92 + Math.sin(this.elapsedSec * 12 + obj.id) * 0.14;
         obj.scale.set(s, s, s);
+      } else if (obj.userData.isFloatingBook) {
+        obj.position.y = 0.46 + Math.sin(this.elapsedSec * 3.2 + obj.id) * 0.08;
+        obj.rotation.y = this.elapsedSec * 1.4;
       }
     });
 

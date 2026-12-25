@@ -17,10 +17,17 @@ import { ITEM_GUIDE_MAP, type ItemId } from '../items/itemGuide';
 import { getLevelById } from '../levels/levelData';
 import { LevelRunner } from '../levels/levelRunner';
 import { SoundEngine, soundForBlockPlace } from '../render/audio';
+import { applyHouseTemplate, HOUSE_TEMPLATES } from '../render/houseTemplates';
 import { BIOMES, createSandboxBiomeGrid, swapSandboxBiomeBaseplate } from '../render/sceneHelpers';
 import { SceneManager } from '../render/sceneManager';
 import { EncyclopediaView } from './encyclopedia';
-import { renderGameHud, showPhotoModal, showSandboxSaveModal, showVictoryModal } from './gameHud';
+import {
+  renderGameHud,
+  showPhotoModal,
+  showSandboxSaveModal,
+  showTemplateModal,
+  showVictoryModal,
+} from './gameHud';
 import { renderHomeScreen } from './homeScreen';
 import { renderLevelSelect } from './levelSelect';
 import { formatSliceLabel, SessionGuard } from './uiUtils';
@@ -202,6 +209,8 @@ export class AppController {
           this.sound.play(soundForBlockPlace(def.soundGroup));
           scene.syncGrid(g);
           this.refreshHud();
+        } else if (this.selectedBlock === 'oak_door') {
+          this.showToast('🚪 橡木门需要上下 2 格空位才能放哦！', 2000);
         }
       },
       onTapBreak: (cell) => {
@@ -269,9 +278,17 @@ export class AppController {
             return;
           }
         }
-        ctrl.pokeMob(actorId);
+        const poked = ctrl.pokeMob(actorId);
         this.sound.play(`mob_${def.soundType}`);
-        this.showToast(def.pokeTextZh, 2200);
+        if (poked?.heldItem === 'enchanted_apple' || poked?.heldItem === 'totem') {
+          scene.spawnFireworks();
+          this.sound.play('firework');
+          this.showToast(`✨ ${def.nameZh}挥动了「${ITEM_GUIDE_MAP[poked.heldItem].nameZh}」，漫天星光！`, 2400);
+        } else if (poked?.heldItem) {
+          this.showToast(`⚔️ ${def.nameZh}挥舞着「${ITEM_GUIDE_MAP[poked.heldItem].nameZh}」：${def.pokeTextZh}`, 2400);
+        } else {
+          this.showToast(def.pokeTextZh, 2200);
+        }
       },
     });
 
@@ -539,6 +556,21 @@ export class AppController {
           this.sound.play('ui_click');
           this.showToast(`${next.icon} 已换上「${next.nameZh}」底板（你的房子完好保留！）`, 2000);
           this.refreshHud();
+        },
+        onOpenTemplates: () => {
+          this.sound.play('ui_click');
+          showTemplateModal(this.root, (tplId) => {
+            const tpl = HOUSE_TEMPLATES.find((t) => t.id === tplId);
+            if (!tpl) return;
+            this.biome = tpl.biome;
+            this.sandboxGrid = createSandboxBiomeGrid(tpl.biome, 14);
+            applyHouseTemplate(this.sandboxGrid, tplId);
+            this.activeScene?.syncGrid(this.sandboxGrid);
+            this.activeScene?.spawnFireworks();
+            this.sound.play('victory');
+            this.showToast(`${tpl.icon} 「${tpl.nameZh}」搭好啦！快进屋自由装扮吧！`, 2800);
+            this.refreshHud();
+          });
         },
         onOpenSaveModal: () => {
           this.sound.play('ui_click');

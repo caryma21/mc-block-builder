@@ -1,10 +1,24 @@
 {
   "name": "我的世界：方块小镇设计师",
   "short_name": "方块小镇",
-  "description": "给8岁小朋友的3D方块建房益智小游戏，收录36位经典角色",
+  "description": "给8岁小朋友的3D方块建房益智小游戏，收录36位经典角色与24件武器物品",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "any",
   "background_color": "#1e293b",
-  "theme_color": "#3b82f6"
+  "theme_color": "#3b82f6",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }
