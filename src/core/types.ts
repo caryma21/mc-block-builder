@@ -1,3 +1,5 @@
+import type { ItemId } from '../items/itemGuide';
+
 export interface Vec3 {
   x: number;
   y: number;
@@ -152,13 +154,14 @@ export interface PlacedMob {
   x: number;
   y: number;
   z: number;
+  heldItem?: ItemId;
 }
 
 export type BiomeId = 'grass' | 'snow' | 'cherry' | 'island';
 
 export type TimeOfDay = 'day' | 'dusk' | 'night';
 
-export type ToolMode = 'place' | 'break' | 'mob';
+export type ToolMode = 'place' | 'break' | 'mob' | 'equip';
 
 export type LevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 

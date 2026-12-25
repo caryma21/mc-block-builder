@@ -3,6 +3,7 @@ import type {
   BiomeId,
   BlockCategory,
   BlockId,
+  MobFaction,
   MobId,
   ObjectiveResult,
   SandboxSlot,
@@ -10,7 +11,9 @@ import type {
   ToolMode,
 } from '../core/types';
 import { getMobPortraitDataUrl } from '../characters/mobTextures';
-import { MOB_MAP } from '../characters/roster';
+import { MOB_FACTIONS, MOB_MAP, getMobsByFaction } from '../characters/roster';
+import { EQUIPPABLE_ITEMS, ITEM_GUIDE_MAP, type ItemId } from '../items/itemGuide';
+import { getItemIconDataUrl } from '../items/itemTextures';
 import type { LevelDef } from '../levels/levelData';
 import { getBlockIconDataUrl } from '../render/blockTextures';
 import { BIOMES } from '../render/sceneHelpers';
@@ -29,6 +32,8 @@ export interface GameHudState {
   selectedBlock: BlockId;
   selectedCategory: BlockCategory;
   selectedMob: MobId;
+  selectedMobFaction: MobFaction;
+  selectedWeapon: ItemId | null;
   unlockedMobs: MobId[];
   placedMobCount: number;
   maxMobs: number;
@@ -52,6 +57,8 @@ export interface GameHudCallbacks {
   onSelectBlock: (blockId: BlockId) => void;
   onSelectCategory: (cat: BlockCategory) => void;
   onSelectMob: (mobId: MobId) => void;
+  onSelectMobFaction: (faction: MobFaction) => void;
+  onSelectWeapon: (itemId: ItemId | null) => void;
   onToggleSlice: () => void;
   onChangeSliceY: (y: number) => void;
   onResetCamera: () => void;
@@ -108,27 +115,64 @@ export function renderGameHud(
     `;
   }
 
-  // Bottom hotbar: either mob picker (in mob mode) or blocks
+  // Bottom hotbar: equip picker, mob picker (all 36 by faction in sandbox!), or blocks
   let tabsHtml = '';
   let slotsHtml = '';
 
-  if (state.toolMode === 'mob' && mobAllowed) {
-    const mobChoices =
-      state.mode === 'puzzle' && state.level?.allowMobPlacement
-        ? state.level.allowMobPlacement
-        : state.unlockedMobs;
-    tabsHtml = `<div class="hotbar-tab active">🐾 选择角色放进院子 (${state.placedMobCount}/${state.maxMobs})</div>`;
-    slotsHtml = mobChoices
-      .map((mobId) => {
-        const mob = MOB_MAP[mobId];
-        return `
-          <button class="slot-btn ${state.selectedMob === mobId ? 'active' : ''}" data-pick-mob="${mobId}">
-            <img class="pixel-art" src="${getMobPortraitDataUrl(mobId)}" alt="${mob.nameZh}" />
+  if (state.toolMode === 'equip') {
+    tabsHtml = `<div class="hotbar-tab active">⚔️ 先选武器/工具，再点击场内任意人物装备！</div>`;
+    const unequipSlot = `
+      <button class="slot-btn ${state.selectedWeapon === null ? 'active' : ''}" data-pick-weapon="__none__">
+        <span style="font-size:26px;line-height:34px;">✋</span>
+        <span>空手卸下</span>
+      </button>
+    `;
+    const itemSlots = EQUIPPABLE_ITEMS.map((itemId) => {
+      const def = ITEM_GUIDE_MAP[itemId];
+      return `
+        <button class="slot-btn ${state.selectedWeapon === itemId ? 'active' : ''}" data-pick-weapon="${itemId}">
+          <img class="pixel-art" src="${getItemIconDataUrl(itemId)}" alt="${def.nameZh}" />
+          <span>${def.nameZh}</span>
+        </button>
+      `;
+    }).join('');
+    slotsHtml = unequipSlot + itemSlots;
+  } else if (state.toolMode === 'mob' && mobAllowed) {
+    if (state.mode === 'sandbox') {
+      tabsHtml =
+        MOB_FACTIONS.map(
+          (f) => `
+          <button class="hotbar-tab ${state.selectedMobFaction === f.id ? 'active' : ''}" data-pick-mob-faction="${f.id}">
+            ${f.icon} ${f.labelZh} (${getMobsByFaction(f.id).length})
+          </button>
+        `,
+        ).join('') + `<span class="hotbar-tab" style="opacity:0.85;">场内 ${state.placedMobCount}/${state.maxMobs}</span>`;
+
+      slotsHtml = getMobsByFaction(state.selectedMobFaction)
+        .map(
+          (mob) => `
+          <button class="slot-btn ${state.selectedMob === mob.id ? 'active' : ''}" data-pick-mob="${mob.id}">
+            <img class="pixel-art" src="${getMobPortraitDataUrl(mob.id)}" alt="${mob.nameZh}" />
             <span>${mob.nameZh}</span>
           </button>
-        `;
-      })
-      .join('');
+        `,
+        )
+        .join('');
+    } else {
+      const mobChoices = state.level?.allowMobPlacement ?? state.unlockedMobs;
+      tabsHtml = `<div class="hotbar-tab active">🐾 选择角色放进院子 (${state.placedMobCount}/${state.maxMobs})</div>`;
+      slotsHtml = mobChoices
+        .map((mobId) => {
+          const mob = MOB_MAP[mobId];
+          return `
+            <button class="slot-btn ${state.selectedMob === mobId ? 'active' : ''}" data-pick-mob="${mobId}">
+              <img class="pixel-art" src="${getMobPortraitDataUrl(mobId)}" alt="${mob.nameZh}" />
+              <span>${mob.nameZh}</span>
+            </button>
+          `;
+        })
+        .join('');
+    }
   } else if (state.mode === 'puzzle' && state.level) {
     tabsHtml = `<div class="hotbar-tab active">🧱 本关精选积木</div>`;
     slotsHtml = state.level.allowedBlocks
@@ -203,6 +247,9 @@ export function renderGameHud(
             </button>`
           : ''
       }
+      <button class="rail-btn ${state.toolMode === 'equip' ? 'active' : ''}" id="rail-equip">
+        <span class="ico">⚔️</span><span>给武器</span>
+      </button>
       <button class="rail-btn ${state.sliceOpen ? 'active' : ''}" id="rail-slice">
         <span class="ico">🏠</span><span>屋顶透视</span>
       </button>
@@ -248,6 +295,7 @@ export function renderGameHud(
   overlayRoot.querySelector('#rail-place')?.addEventListener('click', () => cb.onSetToolMode('place'));
   overlayRoot.querySelector('#rail-break')?.addEventListener('click', () => cb.onSetToolMode('break'));
   overlayRoot.querySelector('#rail-mob')?.addEventListener('click', () => cb.onSetToolMode('mob'));
+  overlayRoot.querySelector('#rail-equip')?.addEventListener('click', () => cb.onSetToolMode('equip'));
   overlayRoot.querySelector('#rail-slice')?.addEventListener('click', cb.onToggleSlice);
   overlayRoot.querySelector('#rail-reset-cam')?.addEventListener('click', cb.onResetCamera);
   overlayRoot.querySelector('#rail-verify')?.addEventListener('click', cb.onVerifyLevel);
@@ -265,6 +313,15 @@ export function renderGameHud(
   });
   overlayRoot.querySelectorAll<HTMLButtonElement>('[data-pick-mob]').forEach((btn) => {
     btn.addEventListener('click', () => cb.onSelectMob(btn.dataset.pickMob as MobId));
+  });
+  overlayRoot.querySelectorAll<HTMLButtonElement>('[data-pick-mob-faction]').forEach((btn) => {
+    btn.addEventListener('click', () => cb.onSelectMobFaction(btn.dataset.pickMobFaction as MobFaction));
+  });
+  overlayRoot.querySelectorAll<HTMLButtonElement>('[data-pick-weapon]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.pickWeapon;
+      cb.onSelectWeapon(val === '__none__' ? null : (val as ItemId));
+    });
   });
 }
 

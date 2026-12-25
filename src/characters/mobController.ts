@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { BLOCK_MAP } from '../core/blocks';
 import type { MobId, PlacedMob } from '../core/types';
 import type { VoxelGrid } from '../core/voxelGrid';
-import { buildMobRig, type MobRig } from './mobBuilder';
+import type { ItemId } from '../items/itemGuide';
+import { attachHeldItemToRig, buildMobRig, type MobRig } from './mobBuilder';
 import { MOB_MAP } from './roster';
 
 export interface MobActor {
@@ -18,6 +19,7 @@ export interface MobActor {
   animTime: number;
   pokeTimer: number;
   fixedInPlace?: boolean;
+  heldItem?: ItemId;
 }
 
 export class MobController {
@@ -25,11 +27,22 @@ export class MobController {
   private actors = new Map<string, MobActor>();
   private counter = 0;
 
-  addMob(mobId: MobId, x: number, y: number, z: number, id?: string, fixedInPlace = false): MobActor {
+  addMob(
+    mobId: MobId,
+    x: number,
+    y: number,
+    z: number,
+    id?: string,
+    fixedInPlace = false,
+    heldItem?: ItemId,
+  ): MobActor {
     const actorId = id ?? `mob_${++this.counter}`;
     const rig = buildMobRig(mobId, false);
     rig.root.position.set(x, y, z);
     rig.root.userData.actorId = actorId;
+    if (heldItem) {
+      attachHeldItemToRig(rig, heldItem, false);
+    }
     rig.root.traverse((obj) => {
       obj.userData.actorId = actorId;
       obj.userData.mobId = mobId;
@@ -49,8 +62,18 @@ export class MobController {
       animTime: Math.random() * 6.28,
       pokeTimer: 0,
       fixedInPlace,
+      heldItem,
     };
     this.actors.set(actorId, actor);
+    return actor;
+  }
+
+  equipMob(actorId: string, itemId: ItemId | null): MobActor | undefined {
+    const actor = this.actors.get(actorId);
+    if (!actor) return undefined;
+    attachHeldItemToRig(actor.rig, itemId, false);
+    actor.heldItem = itemId ?? undefined;
+    actor.pokeTimer = 0.75; // Celebratory swing & bounce!
     return actor;
   }
 
@@ -84,6 +107,7 @@ export class MobController {
       x: Math.round(a.x),
       y: Math.round(a.y),
       z: Math.round(a.z),
+      ...(a.heldItem ? { heldItem: a.heldItem } : {}),
     }));
   }
 

@@ -397,7 +397,7 @@ const level5: LevelDef = {
     return g;
   },
   initialMobs: [
-    { id: 'l5_steve', mobId: 'steve', x: 4, y: 1, z: 4 },
+    { id: 'l5_steve', mobId: 'steve', x: 4, y: 1, z: 4, heldItem: 'diamond_sword' },
     { id: 'l5_ender', mobId: 'enderman', x: 4, y: 1, z: 8 },
   ],
   ghostBlueprint: l5Missing,
@@ -518,7 +518,7 @@ const level7: LevelDef = {
     }
     return g;
   },
-  initialMobs: [{ id: 'l7_steve', mobId: 'steve', x: 3, y: 1, z: 3 }],
+  initialMobs: [{ id: 'l7_steve', mobId: 'steve', x: 3, y: 1, z: 3, heldItem: 'lantern' }],
   ghostBlueprint: l7Ghost,
   evaluate(grid) {
     const lit = checkTorchLighting(grid, l7Yard, 4, 3);
@@ -875,7 +875,7 @@ const level12: LevelDef = {
     }
     return g;
   },
-  initialMobs: [{ id: 'l12_alex', mobId: 'alex', x: 5, y: 1, z: 10 }],
+  initialMobs: [{ id: 'l12_alex', mobId: 'alex', x: 5, y: 1, z: 10, heldItem: 'diamond_pickaxe' }],
   ghostBlueprint: l12Ghost,
   referenceMobs: l12RefMobs,
   evaluate(grid, mobs) {

@@ -1,5 +1,6 @@
 import { BLOCK_MAP } from './blocks';
 import { MOB_MAP } from '../characters/roster';
+import { ITEM_GUIDE_MAP, type ItemId } from '../items/itemGuide';
 import type { BiomeId, BlockId, LevelId, MobId, PlacedMob, SandboxSlot, SaveData, SerializedVoxel, TimeOfDay } from './types';
 
 export const STORAGE_KEY = 'mc-block-builder:v1';
@@ -60,6 +61,10 @@ function isValidBlockId(value: unknown): value is BlockId {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(BLOCK_MAP, value);
 }
 
+function isValidItemId(value: unknown): value is ItemId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(ITEM_GUIDE_MAP, value);
+}
+
 function sanitizeSlot(candidate: unknown, index: number): SandboxSlot | null {
   if (!candidate || typeof candidate !== 'object') return null;
   const raw = candidate as Partial<SandboxSlot>;
@@ -100,7 +105,8 @@ function sanitizeSlot(candidate: unknown, index: number): SandboxSlot | null {
         typeof m.y === 'number' &&
         typeof m.z === 'number'
       ) {
-        mobs.push({ id: m.id, mobId: m.mobId, x: m.x, y: m.y, z: m.z });
+        const heldItem = isValidItemId(m.heldItem) ? m.heldItem : undefined;
+        mobs.push(heldItem ? { id: m.id, mobId: m.mobId, x: m.x, y: m.y, z: m.z, heldItem } : { id: m.id, mobId: m.mobId, x: m.x, y: m.y, z: m.z });
       }
     }
   }

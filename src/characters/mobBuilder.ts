@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import type { MobDef, MobId } from '../core/types';
+import { buildItemRig } from '../items/itemBuilder';
+import type { ItemId } from '../items/itemGuide';
+import { disposeObject3DResources } from '../render/sceneHelpers';
 import { MOB_MAP } from './roster';
 import { getMobFaceTexture } from './mobTextures';
 
@@ -9,6 +12,8 @@ export interface MobRig {
   limbs: THREE.Object3D[];
   wings?: THREE.Object3D[];
   orbitals?: THREE.Object3D[];
+  handAnchor: THREE.Group;
+  heldItem?: ItemId;
   mobId: MobId;
   heightBlocks: number;
 }
@@ -150,7 +155,12 @@ function buildHumanoid(mob: MobDef, headless: boolean): MobRig {
     root.add(torsoLow);
   }
 
-  return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+  const handAnchor = new THREE.Group();
+  handAnchor.position.set(0, -armH * 0.42, 0.2);
+  handAnchor.rotation.x = 0.45;
+  rightArm.add(handAnchor);
+
+  return { root, head, limbs, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
 }
 
 function buildQuadruped(mob: MobDef, headless: boolean): MobRig {
@@ -178,8 +188,10 @@ function buildQuadruped(mob: MobDef, headless: boolean): MobRig {
 
     const head = makeHeadMesh(0.56, 0.56, 0.56, mob, headless);
     head.position.set(0, footH + 0.96 + 0.28, 0);
-    root.add(head);
-    return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+    const handAnchor = new THREE.Group();
+    handAnchor.position.set(0.38, footH + 0.65, 0.26);
+    root.add(head, handAnchor);
+    return { root, head, limbs, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
   }
 
   // Special case: Spider (low flat body + 8 angled legs)
@@ -188,7 +200,9 @@ function buildQuadruped(mob: MobDef, headless: boolean): MobRig {
     abdomen.position.set(0, 0.38, -0.22);
     const head = makeHeadMesh(0.46, 0.38, 0.46, mob, headless);
     head.position.set(0, 0.36, 0.34);
-    root.add(abdomen, head);
+    const handAnchor = new THREE.Group();
+    handAnchor.position.set(0.35, 0.45, 0.45);
+    root.add(abdomen, head, handAnchor);
     for (let side of [-1, 1]) {
       for (let i = 0; i < 4; i++) {
         const leg = makeBox(0.64, 0.09, 0.09, mob.palette.limb);
@@ -198,7 +212,7 @@ function buildQuadruped(mob: MobDef, headless: boolean): MobRig {
         limbs.push(leg);
       }
     }
-    return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+    return { root, head, limbs, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
   }
 
   // Special case: Chicken (tiny white body + beak + wattle + 2 yellow legs)
@@ -216,9 +230,11 @@ function buildQuadruped(mob: MobDef, headless: boolean): MobRig {
     const wattle = makeBox(0.08, 0.08, 0.06, mob.palette.accent);
     wattle.position.set(0, -0.1, 0.15);
     head.add(beak, wattle);
-    root.add(legL, legR, body, head);
+    const handAnchor = new THREE.Group();
+    handAnchor.position.set(0.28, 0.48, 0.2);
+    root.add(legL, legR, body, head, handAnchor);
     limbs.push(legL, legR);
-    return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+    return { root, head, limbs, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
   }
 
   // Standard cute quadruped (cat, wolf, sheep, pig, cow, fox, panda, axolotl, rabbit)
@@ -294,7 +310,11 @@ function buildQuadruped(mob: MobDef, headless: boolean): MobRig {
     head.add(earL, earR);
   }
 
-  return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+  const handAnchor = new THREE.Group();
+  handAnchor.position.set(bodyW * 0.62, legH + bodyH * 0.62, bodyD * 0.35);
+  root.add(handAnchor);
+
+  return { root, head, limbs, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
 }
 
 function buildTallOrFloat(mob: MobDef, headless: boolean): MobRig {
@@ -326,9 +346,13 @@ function buildTallOrFloat(mob: MobDef, headless: boolean): MobRig {
     const heldGrass = makeBox(0.36, 0.36, 0.36, '#5ea832');
     heldGrass.position.set(0, legH + 0.28, 0.52);
 
+    const handAnchor = new THREE.Group();
+    handAnchor.position.set(0.12, -0.52, 0.22);
+    armR.add(handAnchor);
+
     root.add(legL, legR, body, head, armL, armR, heldGrass);
     limbs.push(legL, legR, armL, armR);
-    return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+    return { root, head, limbs, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
   }
 
   if (mob.id === 'slime' || mob.id === 'magma_cube') {
@@ -342,8 +366,10 @@ function buildTallOrFloat(mob: MobDef, headless: boolean): MobRig {
     outer.position.set(0, 0.46, 0);
     const core = makeHeadMesh(0.68, 0.68, 0.68, mob, headless);
     core.position.set(0, 0.46, 0.04);
-    root.add(outer, core);
-    return { root, head: core, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+    const handAnchor = new THREE.Group();
+    handAnchor.position.set(0.55, 0.52, 0.25);
+    root.add(outer, core, handAnchor);
+    return { root, head: core, limbs, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
   }
 
   if (mob.id === 'bee') {
@@ -358,9 +384,11 @@ function buildTallOrFloat(mob: MobDef, headless: boolean): MobRig {
     wingL.position.set(-0.34, 0.98, 0);
     const wingR = makeBox(0.46, 0.04, 0.28, mob.palette.limb, { transparent: true, opacity: 0.75 });
     wingR.position.set(0.34, 0.98, 0);
-    root.add(body, wingL, wingR);
+    const handAnchor = new THREE.Group();
+    handAnchor.position.set(0.32, 0.66, 0.28);
+    root.add(body, wingL, wingR, handAnchor);
     wings.push(wingL, wingR);
-    return { root, head: body, limbs, wings, mobId: mob.id, heightBlocks: mob.heightBlocks };
+    return { root, head: body, limbs, wings, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
   }
 
   if (mob.id === 'allay' || mob.id === 'phantom') {
@@ -377,9 +405,11 @@ function buildTallOrFloat(mob: MobDef, headless: boolean): MobRig {
     wingL.position.set(-(wingW / 2 + 0.14), 1.05, 0);
     const wingR = makeBox(wingW, 0.06, isPhantom ? 0.48 : 0.24, mob.palette.accent, { transparent: true, opacity: 0.85 });
     wingR.position.set(wingW / 2 + 0.14, 1.05, 0);
-    root.add(body, head, wingL, wingR);
+    const handAnchor = new THREE.Group();
+    handAnchor.position.set(0.28, 0.9, 0.3);
+    root.add(body, head, wingL, wingR, handAnchor);
     wings.push(wingL, wingR);
-    return { root, head, limbs, wings, mobId: mob.id, heightBlocks: mob.heightBlocks };
+    return { root, head, limbs, wings, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
   }
 
   if (mob.id === 'blaze') {
@@ -387,7 +417,9 @@ function buildTallOrFloat(mob: MobDef, headless: boolean): MobRig {
     head.position.set(0, 1.4, 0);
     const core = makeBox(0.24, 0.8, 0.24, mob.palette.body, { emissive: mob.palette.accent });
     core.position.set(0, 0.85, 0);
-    root.add(head, core);
+    const handAnchor = new THREE.Group();
+    handAnchor.position.set(0.52, 1.15, 0.22);
+    root.add(head, core, handAnchor);
 
     for (let i = 0; i < 6; i++) {
       const rod = makeBox(0.1, 0.52, 0.1, mob.palette.limb, { emissive: mob.palette.body });
@@ -396,13 +428,15 @@ function buildTallOrFloat(mob: MobDef, headless: boolean): MobRig {
       root.add(rod);
       orbitals.push(rod);
     }
-    return { root, head, limbs, orbitals, mobId: mob.id, heightBlocks: mob.heightBlocks };
+    return { root, head, limbs, orbitals, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
   }
 
   // Ghast
   const head = makeHeadMesh(1.35, 1.35, 1.35, mob, headless);
   head.position.set(0, 1.55, 0);
-  root.add(head);
+  const handAnchor = new THREE.Group();
+  handAnchor.position.set(0.85, 1.25, 0.45);
+  root.add(head, handAnchor);
   for (let gx = -1; gx <= 1; gx++) {
     for (let gz = -1; gz <= 1; gz++) {
       const tentacle = makeBox(0.14, 0.68, 0.14, mob.palette.limb);
@@ -411,7 +445,7 @@ function buildTallOrFloat(mob: MobDef, headless: boolean): MobRig {
       limbs.push(tentacle);
     }
   }
-  return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+  return { root, head, limbs, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
 }
 
 function buildBoss(mob: MobDef, headless: boolean): MobRig {
@@ -430,8 +464,10 @@ function buildBoss(mob: MobDef, headless: boolean): MobRig {
     headL.position.set(-0.56, 1.72, 0.05);
     const headR = makeHeadMesh(0.38, 0.38, 0.38, mob, headless);
     headR.position.set(0.56, 1.72, 0.05);
-    root.add(spine, bar, headMid, headL, headR);
-    return { root, head: headMid, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+    const handAnchor = new THREE.Group();
+    handAnchor.position.set(0.76, 1.35, 0.32);
+    root.add(spine, bar, headMid, headL, headR, handAnchor);
+    return { root, head: headMid, limbs, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
   }
 
   // Ender Dragon! Majestic dark voxel dragon with horns, snout, wings, segmented tail
@@ -478,8 +514,32 @@ function buildBoss(mob: MobDef, headless: boolean): MobRig {
     limbs.push(seg);
   }
 
-  root.add(body, neck, head, wingL, wingR);
-  return { root, head, limbs, wings, mobId: mob.id, heightBlocks: mob.heightBlocks };
+  const handAnchor = new THREE.Group();
+  handAnchor.position.set(0.68, 1.4, 0.95);
+  root.add(body, neck, head, wingL, wingR, handAnchor);
+  return { root, head, limbs, wings, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
+}
+
+export function attachHeldItemToRig(rig: MobRig, itemId: ItemId | null, headless = false): void {
+  for (const child of [...rig.handAnchor.children]) {
+    rig.handAnchor.remove(child);
+    disposeObject3DResources(child);
+  }
+  if (!itemId) {
+    rig.heldItem = undefined;
+    return;
+  }
+
+  const itemRig = buildItemRig(itemId, headless);
+  const scale = rig.heightBlocks < 1 ? 0.38 : rig.heightBlocks > 2.5 ? 0.68 : 0.52;
+  itemRig.root.scale.setScalar(scale);
+  itemRig.root.position.set(0, -0.15 * scale, 0);
+  itemRig.root.traverse((obj) => {
+    obj.userData.actorId = rig.root.userData.actorId;
+    obj.userData.mobId = rig.mobId;
+  });
+  rig.handAnchor.add(itemRig.root);
+  rig.heldItem = itemId;
 }
 
 export function buildMobRig(mobId: MobId, headless = false): MobRig {

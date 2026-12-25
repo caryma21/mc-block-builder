@@ -469,6 +469,24 @@ export const ITEM_GUIDE_LIST: readonly ItemGuideEntry[] = [
   },
 ] as const;
 
+export const EQUIPPABLE_ITEMS: readonly ItemId[] = [
+  'diamond_sword',
+  'netherite_sword',
+  'trident',
+  'bow',
+  'shield',
+  'diamond_pickaxe',
+  'iron_axe',
+  'iron_shovel',
+  'shears',
+  'fishing_rod',
+  'flint_and_steel',
+  'lantern',
+  'enchanted_apple',
+  'ender_pearl',
+  'totem',
+] as const;
+
 export const ITEM_GUIDE_MAP: Record<ItemId, ItemGuideEntry> = ITEM_GUIDE_LIST.reduce(
   (acc, item) => {
     acc[item.id] = item;

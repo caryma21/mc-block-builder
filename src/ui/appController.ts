@@ -5,6 +5,7 @@ import type {
   BlockCategory,
   BlockId,
   LevelId,
+  MobFaction,
   MobId,
   SaveData,
   TimeOfDay,
@@ -12,6 +13,7 @@ import type {
 } from '../core/types';
 import { VoxelGrid } from '../core/voxelGrid';
 import { MOB_MAP, MOB_ROSTER } from '../characters/roster';
+import { ITEM_GUIDE_MAP, type ItemId } from '../items/itemGuide';
 import { getLevelById } from '../levels/levelData';
 import { LevelRunner } from '../levels/levelRunner';
 import { SoundEngine, soundForBlockPlace } from '../render/audio';
@@ -47,6 +49,8 @@ export class AppController {
   private selectedCategory: BlockCategory = 'basic';
   private selectedBlock: BlockId = 'oak_planks';
   private selectedMob: MobId = 'cat';
+  private selectedMobFaction: MobFaction = 'heroes';
+  private selectedWeapon: ItemId | null = 'diamond_sword';
   private sliceOpen = false;
   private sliceY = 12;
   private goalCollapsed = false;
@@ -239,7 +243,21 @@ export class AppController {
         this.refreshHud();
       },
       onTapExistingMob: (actorId, mobId) => {
+        if (this.verifying) return;
         const ctrl = scene.getMobController();
+        const def = MOB_MAP[mobId];
+        if (this.toolMode === 'equip') {
+          ctrl.equipMob(actorId, this.selectedWeapon);
+          if (this.selectedWeapon) {
+            const item = ITEM_GUIDE_MAP[this.selectedWeapon];
+            this.sound.play(item.soundKind);
+            this.showToast(`⚔️ ${def.nameZh}拿上了「${item.nameZh}」！`, 2000);
+          } else {
+            this.sound.play('ui_click');
+            this.showToast(`✋ ${def.nameZh}收起了手中的物品`, 1800);
+          }
+          return;
+        }
         if (this.toolMode === 'break') {
           // Allow removing placed non-starter mobs in break mode
           const isLevelInitial =
@@ -252,7 +270,6 @@ export class AppController {
           }
         }
         ctrl.pokeMob(actorId);
-        const def = MOB_MAP[mobId];
         this.sound.play(`mob_${def.soundType}`);
         this.showToast(def.pokeTextZh, 2200);
       },
@@ -281,12 +298,12 @@ export class AppController {
     this.activeScene.setPortalOrigin(level.portalOrigin ?? null);
     this.activeScene.setGhostBlocks(level.ghostBlueprint, false);
 
-    // Populate initial host/guest mobs
+    // Populate initial host/guest mobs (including iconic starting weapons!)
     const ctrl = this.activeScene.getMobController();
     for (const m of level.initialMobs) {
       const def = MOB_MAP[m.mobId];
       const yPos = def.flying ? Math.max(2.0, m.y) : m.y - 0.5;
-      ctrl.addMob(m.mobId, m.x, yPos, m.z, m.id, level.id === 1 || level.id === 5);
+      ctrl.addMob(m.mobId, m.x, yPos, m.z, m.id, level.id === 1 || level.id === 5, m.heldItem);
     }
 
     this.refreshHud();
@@ -300,13 +317,15 @@ export class AppController {
     this.selectedCategory = 'basic';
     this.selectedBlock = 'oak_planks';
     this.selectedMob = 'creeper';
+    this.selectedMobFaction = 'overworld_mobs';
+    this.selectedWeapon = 'diamond_sword';
 
     this.mountGameScene(this.sandboxGrid, 'day');
     if (!this.activeScene) return;
 
-    // Place Steve + Cat as friendly welcome companions
+    // Place Steve (holding Diamond Sword!) + Cat as friendly welcome companions
     const ctrl = this.activeScene.getMobController();
-    ctrl.addMob('steve', 6, 0.5, 9);
+    ctrl.addMob('steve', 6, 0.5, 9, undefined, false, 'diamond_sword');
     ctrl.addMob('cat', 8, 0.5, 9);
     this.refreshHud();
   }
@@ -377,7 +396,11 @@ export class AppController {
         selectedBlock: this.selectedBlock,
         selectedCategory: this.selectedCategory,
         selectedMob: this.selectedMob,
-        unlockedMobs: this.getEffectiveUnlockedMobs(),
+        selectedMobFaction: this.selectedMobFaction,
+        selectedWeapon: this.selectedWeapon,
+        // All 36 characters are immediately available in Sandbox!
+        unlockedMobs:
+          this.mode === 'sandbox' ? MOB_ROSTER.map((m) => m.id) : this.getEffectiveUnlockedMobs(),
         placedMobCount: ctrl.count(),
         maxMobs: MAX_SANDBOX_MOBS,
         ghostVisible: this.runner?.ghostVisible ?? false,
@@ -439,6 +462,9 @@ export class AppController {
           this.toolMode = m;
           this.sound.play('ui_click');
           this.activeScene?.setToolMode(m);
+          if (m === 'equip') {
+            this.showToast('⚔️ 先在下方选武器，再点击院子里的人物就能给它装备！', 2600);
+          }
           this.refreshHud();
         },
         onSelectBlock: (blockId) => {
@@ -458,6 +484,18 @@ export class AppController {
           this.toolMode = 'mob';
           this.sound.play('ui_click');
           this.activeScene?.setToolMode('mob');
+          this.refreshHud();
+        },
+        onSelectMobFaction: (faction) => {
+          this.selectedMobFaction = faction;
+          this.sound.play('ui_click');
+          this.refreshHud();
+        },
+        onSelectWeapon: (itemId) => {
+          this.selectedWeapon = itemId;
+          this.toolMode = 'equip';
+          this.sound.play('ui_click');
+          this.activeScene?.setToolMode('equip');
           this.refreshHud();
         },
         onToggleSlice: () => {
@@ -536,7 +574,7 @@ export class AppController {
                 const mc = this.activeScene.getMobController();
                 for (const m of slot.mobs) {
                   const def = MOB_MAP[m.mobId];
-                  mc.addMob(m.mobId, m.x, def.flying ? Math.max(2, m.y) : m.y - 0.5, m.z, m.id);
+                  mc.addMob(m.mobId, m.x, def.flying ? Math.max(2, m.y) : m.y - 0.5, m.z, m.id, false, m.heldItem);
                 }
               }
               this.sound.play('xp_ding');

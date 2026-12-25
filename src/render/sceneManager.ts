@@ -587,6 +587,10 @@ export class SceneManager {
   }
 
   private updatePreviewAt(clientX: number, clientY: number): void {
+    if (this.toolMode === 'equip') {
+      this.previewMesh.visible = false;
+      return;
+    }
     const hit = this.raycastVoxel(clientX, clientY);
     if (!hit) {
       this.previewMesh.visible = false;
@@ -618,6 +622,8 @@ export class SceneManager {
       this.callbacks.onTapExistingMob(mobHit.actorId, mobHit.mobId);
       return;
     }
+
+    if (this.toolMode === 'equip') return;
 
     const hit = this.raycastVoxel(clientX, clientY);
     if (!hit) return;
