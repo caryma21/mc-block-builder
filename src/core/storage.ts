@@ -1,7 +1,18 @@
 import { BLOCK_MAP } from './blocks';
 import { MOB_MAP } from '../characters/roster';
 import { ITEM_GUIDE_MAP, type ItemId } from '../items/itemGuide';
-import type { BiomeId, BlockId, LevelId, MobId, PlacedMob, SandboxSlot, SaveData, SerializedVoxel, TimeOfDay } from './types';
+import type {
+  BiomeId,
+  BlockId,
+  GroundPatch,
+  LevelId,
+  MobId,
+  PlacedMob,
+  SandboxSlot,
+  SaveData,
+  SerializedVoxel,
+  TimeOfDay,
+} from './types';
 
 export const STORAGE_KEY = 'mc-block-builder:v1';
 export const MAX_SANDBOX_SLOTS = 6;
@@ -123,10 +134,52 @@ function sanitizeSlot(candidate: unknown, index: number): SandboxSlot | null {
   const thumbnail =
     typeof raw.thumbnail === 'string' && raw.thumbnail.startsWith('data:image/') ? raw.thumbnail : undefined;
 
+  const sizeX =
+    typeof raw.sizeX === 'number' && Number.isInteger(raw.sizeX) && raw.sizeX >= 16 && raw.sizeX <= 200
+      ? raw.sizeX
+      : undefined;
+  const sizeZ =
+    typeof raw.sizeZ === 'number' && Number.isInteger(raw.sizeZ) && raw.sizeZ >= 16 && raw.sizeZ <= 200
+      ? raw.sizeZ
+      : undefined;
+  const maxY =
+    typeof raw.maxY === 'number' && Number.isInteger(raw.maxY) && raw.maxY >= 12 && raw.maxY <= 40
+      ? raw.maxY
+      : undefined;
+  const baseStyle = raw.baseStyle === 'kirby_continent' || raw.baseStyle === 'biome' ? raw.baseStyle : undefined;
+  const kirbyShiftX = typeof raw.kirbyShiftX === 'number' && Number.isInteger(raw.kirbyShiftX) ? raw.kirbyShiftX : undefined;
+  const kirbyShiftZ = typeof raw.kirbyShiftZ === 'number' && Number.isInteger(raw.kirbyShiftZ) ? raw.kirbyShiftZ : undefined;
+
+  let groundPatches: GroundPatch[] | undefined;
+  if (Array.isArray(raw.groundPatches)) {
+    const valid: GroundPatch[] = [];
+    for (const p of raw.groundPatches) {
+      if (
+        p &&
+        typeof p === 'object' &&
+        Number.isInteger(p.x1) &&
+        Number.isInteger(p.z1) &&
+        Number.isInteger(p.x2) &&
+        Number.isInteger(p.z2) &&
+        isValidBlockId(p.blockId)
+      ) {
+        valid.push({ x1: p.x1, z1: p.z1, x2: p.x2, z2: p.z2, blockId: p.blockId });
+      }
+    }
+    if (valid.length > 0) groundPatches = valid;
+  }
+
   return {
     name,
     biome,
     timeOfDay,
+    ...(sizeX !== undefined ? { sizeX } : {}),
+    ...(sizeZ !== undefined ? { sizeZ } : {}),
+    ...(maxY !== undefined ? { maxY } : {}),
+    ...(baseStyle !== undefined ? { baseStyle } : {}),
+    ...(kirbyShiftX !== undefined ? { kirbyShiftX } : {}),
+    ...(kirbyShiftZ !== undefined ? { kirbyShiftZ } : {}),
+    ...(groundPatches !== undefined ? { groundPatches } : {}),
     voxels,
     mobs,
     savedAt: typeof raw.savedAt === 'number' ? raw.savedAt : Date.now(),

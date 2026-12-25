@@ -87,7 +87,7 @@ export class SceneManager {
   private container: HTMLElement | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(45, 1, 0.1, 450);
+  private camera = new THREE.PerspectiveCamera(45, 1, 0.1, 750);
 
   private ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
   private sunLight = new THREE.DirectionalLight(0xfff8e1, 1.05);
@@ -305,11 +305,24 @@ export class SceneManager {
     this.updateTorchOverlay();
   }
 
+  private getMaxZoomRadius(): number {
+    const maxDim = this.grid ? Math.max(this.grid.sizeX, this.grid.sizeZ) : 100;
+    return Math.max(130, Math.round(maxDim * 1.45));
+  }
+
+  private updateFogForGrid(): void {
+    const cfg = getTimeOfDayLighting(this.timeOfDay);
+    const maxDim = this.grid ? Math.max(this.grid.sizeX, this.grid.sizeZ) : 100;
+    const near = Math.max(110, Math.round(maxDim * 1.15));
+    const far = Math.max(340, Math.round(maxDim * 3.6));
+    this.scene.fog = new THREE.Fog(cfg.fogHex, near, far);
+  }
+
   setTimeOfDay(time: TimeOfDay): void {
     this.timeOfDay = time;
     const cfg = getTimeOfDayLighting(time);
     this.scene.background = new THREE.Color(cfg.skyHex);
-    this.scene.fog = new THREE.Fog(cfg.fogHex, 110, 340);
+    this.updateFogForGrid();
     this.ambientLight.color.setHex(cfg.ambientColor);
     this.ambientLight.intensity = cfg.ambientIntensity;
     this.sunLight.color.setHex(cfg.sunColor);
@@ -330,18 +343,26 @@ export class SceneManager {
     this.sunLight.position.copy(this.target).add(this.sunOffset);
   }
 
-  resetCamera(gridSize = 10): void {
-    const center = (gridSize - 1) / 2;
-    this.target.set(center, gridSize >= 40 ? 2.4 : 1.4, center);
-    this.theta = gridSize >= 40 ? Math.PI * 0.14 : Math.PI * 0.25;
+  resetCamera(sizeX = 10, sizeZ = sizeX): void {
+    const cx = (sizeX - 1) / 2;
+    const cz = (sizeZ - 1) / 2;
+    const maxDim = Math.max(sizeX, sizeZ);
+    this.target.set(cx, maxDim >= 40 ? 2.4 : 1.4, cz);
+    this.theta = maxDim >= 40 ? Math.PI * 0.14 : Math.PI * 0.25;
     this.phi = Math.PI * 0.32;
-    this.radius = gridSize >= 40 ? 32 : Math.max(13, gridSize * 1.55);
+    this.radius = maxDim >= 40 ? 32 : Math.max(13, maxDim * 1.55);
+    this.updateCamera();
+  }
+
+  shiftCameraTarget(dx: number, dz: number): void {
+    this.target.x += dx;
+    this.target.z += dz;
     this.updateCamera();
   }
 
   focusCameraAt(x: number, z: number, radius = 28): void {
     this.target.set(x, 2.2, z);
-    this.radius = Math.max(8, Math.min(130, radius));
+    this.radius = Math.max(8, Math.min(this.getMaxZoomRadius(), radius));
     this.phi = radius > 80 ? Math.PI * 0.26 : Math.PI * 0.32;
     this.updateCamera();
   }
@@ -362,6 +383,7 @@ export class SceneManager {
 
   syncGrid(grid: VoxelGrid): void {
     this.grid = grid;
+    this.updateFogForGrid();
     this.clearVoxelMeshes();
     this.lightGroup.clear();
 
@@ -800,7 +822,7 @@ export class SceneManager {
         const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
         if (this.lastPinchDist > 0) {
           const delta = dist - this.lastPinchDist;
-          this.radius = Math.max(7, Math.min(130, this.radius - delta * Math.max(0.05, this.radius * 0.003)));
+          this.radius = Math.max(7, Math.min(this.getMaxZoomRadius(), this.radius - delta * Math.max(0.05, this.radius * 0.003)));
         }
         const panScale = Math.max(0.02, this.radius * 0.0018);
         const panDx = (mid.x - this.lastPinchMid.x) * panScale;
@@ -837,7 +859,7 @@ export class SceneManager {
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
     const zoomStep = Math.max(0.02, this.radius * 0.0016);
-    this.radius = Math.max(7, Math.min(130, this.radius + e.deltaY * zoomStep));
+    this.radius = Math.max(7, Math.min(this.getMaxZoomRadius(), this.radius + e.deltaY * zoomStep));
     this.updateCamera();
   };
 

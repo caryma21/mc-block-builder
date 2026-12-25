@@ -17,7 +17,16 @@ import { getItemIconDataUrl } from '../items/itemTextures';
 import type { LevelDef } from '../levels/levelData';
 import { getBlockIconDataUrl } from '../render/blockTextures';
 import { HOUSE_TEMPLATES, type HouseTemplateId } from '../render/houseTemplates';
-import { BIOMES, WORLD_LANDMARKS, type WorldLandmark } from '../render/sceneHelpers';
+import {
+  BIOMES,
+  GROUND_FILL_OPTIONS,
+  MAX_WORLD_HEIGHT,
+  MAX_WORLD_SIZE,
+  MIN_WORLD_HEIGHT,
+  MIN_WORLD_SIZE,
+  type GroundExpandOptions,
+  type WorldLandmark,
+} from '../render/sceneHelpers';
 import { escapeHtml, formatSliceLabel } from './uiUtils';
 
 export interface GameHudState {
@@ -43,6 +52,9 @@ export interface GameHudState {
   sliceY: number;
   maxSliceY: number;
   goalCollapsed: boolean;
+  worldSizeX?: number;
+  worldSizeZ?: number;
+  worldMaxY?: number;
 }
 
 export interface GameHudCallbacks {
@@ -65,6 +77,7 @@ export interface GameHudCallbacks {
   onResetCamera: () => void;
   onToggleGoalCollapsed: () => void;
   onCycleBiome: () => void;
+  onOpenWorldSize: () => void;
   onOpenTemplates: () => void;
   onOpenLandmarks: () => void;
   onOpenSaveModal: () => void;
@@ -226,6 +239,7 @@ export function renderGameHud(
             `
             : `
               <button class="hud-btn" id="hud-biome">${biomeInfo.icon} ${biomeInfo.nameZh}</button>
+              <button class="hud-btn" id="hud-world-size">📐 ${state.worldSizeX ?? 100}×${state.worldSizeZ ?? 100}</button>
               <button class="hud-btn" id="hud-templates">🏰 模板</button>
               <button class="hud-btn" id="hud-landmarks">🗺️ 传送</button>
               <button class="hud-btn" id="hud-save">💾 存档</button>
@@ -293,6 +307,7 @@ export function renderGameHud(
   overlayRoot.querySelector('#hud-ghost')?.addEventListener('click', cb.onToggleGhost);
   overlayRoot.querySelector('#hud-reset')?.addEventListener('click', cb.onResetLevel);
   overlayRoot.querySelector('#hud-biome')?.addEventListener('click', cb.onCycleBiome);
+  overlayRoot.querySelector('#hud-world-size')?.addEventListener('click', cb.onOpenWorldSize);
   overlayRoot.querySelector('#hud-templates')?.addEventListener('click', cb.onOpenTemplates);
   overlayRoot.querySelector('#hud-landmarks')?.addEventListener('click', cb.onOpenLandmarks);
   overlayRoot.querySelector('#hud-save')?.addEventListener('click', cb.onOpenSaveModal);
@@ -520,23 +535,27 @@ export function showTemplateModal(
 
 export function showLandmarkModal(
   root: HTMLElement,
+  landmarks: WorldLandmark[],
+  worldSizeLabel: string,
   onSelectLandmark: (lm: WorldLandmark) => void,
 ): void {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
-  const cards = WORLD_LANDMARKS.map(
-    (lm) => `
+  const cards = landmarks
+    .map(
+      (lm) => `
       <button class="save-slot-card" data-lm="${lm.id}" style="text-align:left;cursor:pointer;background:#f8fafc;">
         <div style="font-size:26px;line-height:1;">${lm.icon}</div>
         <strong style="font-size:15px;">${lm.nameZh}</strong>
         <div style="font-size:12px;color:#64748b;">坐标 (${lm.x}, ${lm.z})</div>
       </button>
     `,
-  ).join('');
+    )
+    .join('');
 
   backdrop.innerHTML = `
     <div class="modal-card">
-      <h2>🗺️ 100×100 大世界快捷传送</h2>
+      <h2>🗺️ ${escapeHtml(worldSizeLabel)} 大世界快捷传送</h2>
       <p style="margin:0;font-size:13px;color:#64748b;">
         点击任意地标瞬间飞过去！也可以双指拖动平移或双指捏合缩小看全景。
       </p>
@@ -552,10 +571,209 @@ export function showLandmarkModal(
   backdrop.querySelector('#lm-close')?.addEventListener('click', () => backdrop.remove());
   backdrop.querySelectorAll<HTMLButtonElement>('[data-lm]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const lm = WORLD_LANDMARKS.find((item) => item.id === btn.dataset.lm);
+      const lm = landmarks.find((item) => item.id === btn.dataset.lm);
       if (lm) onSelectLandmark(lm);
       backdrop.remove();
     });
+  });
+  root.appendChild(backdrop);
+}
+
+export function showWorldSizeModal(
+  root: HTMLElement,
+  current: { sizeX: number; sizeZ: number; maxY: number },
+  callbacks: {
+    onExpand: (opts: GroundExpandOptions) => void;
+    onResizeKeep: (opts: { sizeX: number; sizeZ: number; maxY: number; fillBlock: BlockId }) => void;
+    onCreateFresh: (opts: { sizeX: number; sizeZ: number; maxY: number }) => void;
+  },
+): void {
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+
+  let fillBlock: BlockId = 'grass';
+  let expandStep = 20;
+  let customX = current.sizeX;
+  let customZ = current.sizeZ;
+  let customY = current.maxY;
+
+  const presets = [
+    { label: '🏡 24×24 小院', x: 24, z: 24, y: 16 },
+    { label: '🏘️ 50×50 小镇', x: 50, z: 50, y: 20 },
+    { label: '🌍 100×100 大陆', x: 100, z: 100, y: 24 },
+    { label: '🏰 150×150 王国', x: 150, z: 150, y: 30 },
+    { label: '🌌 200×200 超大', x: 200, z: 200, y: 36 },
+  ];
+
+  const render = () => {
+    const canExpandX = current.sizeX < MAX_WORLD_SIZE;
+    const canExpandZ = current.sizeZ < MAX_WORLD_SIZE;
+    const matChips = GROUND_FILL_OPTIONS.map(
+      (opt) => `
+        <button class="chip-btn ${fillBlock === opt.id ? 'active' : ''}" data-fill="${opt.id}">
+          ${opt.icon} ${opt.nameZh}
+        </button>
+      `,
+    ).join('');
+
+    const stepChips = [10, 20, 40]
+      .map(
+        (s) => `
+        <button class="chip-btn ${expandStep === s ? 'active' : ''}" data-step="${s}">+${s} 格</button>
+      `,
+      )
+      .join('');
+
+    const presetChips = presets
+      .map(
+        (p) => `
+        <button class="chip-btn ${customX === p.x && customZ === p.z ? 'active' : ''}" data-preset-x="${p.x}" data-preset-z="${p.z}" data-preset-y="${p.y}">
+          ${p.label}
+        </button>
+      `,
+      )
+      .join('');
+
+    backdrop.innerHTML = `
+      <div class="modal-card world-size-modal">
+        <h2>📐 世界大小 & 地面扩容</h2>
+        <div class="world-size-badge">
+          当前世界：<strong>${current.sizeX} × ${current.sizeZ}</strong>（${(current.sizeX * current.sizeZ).toLocaleString()} 格地面 · 限高 ${current.maxY} 层 · 最高可扩到 ${MAX_WORLD_SIZE}×${MAX_WORLD_SIZE}）
+        </div>
+
+        <div class="world-modal-section">
+          <h3>🌱 一键扩容地面（保留所有房子与伙伴）</h3>
+          <div class="world-sub-label">1. 选择新添加地皮的材质：</div>
+          <div class="chip-row">${matChips}</div>
+          <div class="world-sub-label">2. 选择每次扩地格数：</div>
+          <div class="chip-row">${stepChips}</div>
+          <div class="world-sub-label">3. 点击方向立即铺设新地面：</div>
+          <div class="compass-grid">
+            <div></div>
+            <button class="primary-btn blue compass-btn" data-dir="north" ${canExpandZ ? '' : 'disabled'}>⬆️ 向北 +${expandStep}</button>
+            <div></div>
+            <button class="primary-btn blue compass-btn" data-dir="west" ${canExpandX ? '' : 'disabled'}>⬅️ 向西 +${expandStep}</button>
+            <button class="primary-btn compass-btn" data-dir="all" ${canExpandX || canExpandZ ? '' : 'disabled'}>🌍 四周扩一圈</button>
+            <button class="primary-btn blue compass-btn" data-dir="east" ${canExpandX ? '' : 'disabled'}>➡️ 向东 +${expandStep}</button>
+            <div></div>
+            <button class="primary-btn blue compass-btn" data-dir="south" ${canExpandZ ? '' : 'disabled'}>⬇️ 向南 +${expandStep}</button>
+            <div></div>
+          </div>
+        </div>
+
+        <div class="world-modal-section">
+          <h3>🎛️ 自定义世界尺寸（长 × 宽 × 限高）</h3>
+          <div class="chip-row">${presetChips}</div>
+          <div class="size-slider-row">
+            <label>东西长度 X：<strong id="ws-val-x">${customX}</strong> 格</label>
+            <input type="range" id="ws-range-x" min="${MIN_WORLD_SIZE}" max="${MAX_WORLD_SIZE}" step="2" value="${customX}" />
+          </div>
+          <div class="size-slider-row">
+            <label>南北宽度 Z：<strong id="ws-val-z">${customZ}</strong> 格</label>
+            <input type="range" id="ws-range-z" min="${MIN_WORLD_SIZE}" max="${MAX_WORLD_SIZE}" step="2" value="${customZ}" />
+          </div>
+          <div class="size-slider-row">
+            <label>建筑限高 Y：<strong id="ws-val-y">${customY}</strong> 层</label>
+            <input type="range" id="ws-range-y" min="${MIN_WORLD_HEIGHT}" max="${MAX_WORLD_HEIGHT}" step="2" value="${customY}" />
+          </div>
+          <div class="world-preview-area" id="ws-preview-area">
+            目标面积：${customX} × ${customZ} = ${(customX * customZ).toLocaleString()} 格地面
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="primary-btn" id="ws-apply-keep" style="flex:1;min-width:150px;">✅ 保留建筑调整大小</button>
+            <button class="primary-btn amber" id="ws-create-fresh" style="flex:1;min-width:150px;">✨ 新建空白该尺寸世界</button>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button class="icon-pill-btn" id="ws-close">关闭</button>
+        </div>
+      </div>
+    `;
+
+    backdrop.querySelector('#ws-close')?.addEventListener('click', () => backdrop.remove());
+
+    backdrop.querySelectorAll<HTMLButtonElement>('[data-fill]').forEach((b) => {
+      b.addEventListener('click', () => {
+        fillBlock = b.dataset.fill as BlockId;
+        render();
+      });
+    });
+
+    backdrop.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((b) => {
+      b.addEventListener('click', () => {
+        expandStep = Number(b.dataset.step);
+        render();
+      });
+    });
+
+    backdrop.querySelectorAll<HTMLButtonElement>('[data-preset-x]').forEach((b) => {
+      b.addEventListener('click', () => {
+        customX = Number(b.dataset.presetX);
+        customZ = Number(b.dataset.presetZ);
+        customY = Number(b.dataset.presetY);
+        render();
+      });
+    });
+
+    const syncSliderLabels = () => {
+      const vx = backdrop.querySelector('#ws-val-x');
+      const vz = backdrop.querySelector('#ws-val-z');
+      const vy = backdrop.querySelector('#ws-val-y');
+      const area = backdrop.querySelector('#ws-preview-area');
+      if (vx) vx.textContent = String(customX);
+      if (vz) vz.textContent = String(customZ);
+      if (vy) vy.textContent = String(customY);
+      if (area) area.textContent = `目标面积：${customX} × ${customZ} = ${(customX * customZ).toLocaleString()} 格地面`;
+    };
+
+    backdrop.querySelector<HTMLInputElement>('#ws-range-x')?.addEventListener('input', (e) => {
+      customX = Number((e.target as HTMLInputElement).value);
+      syncSliderLabels();
+    });
+    backdrop.querySelector<HTMLInputElement>('#ws-range-z')?.addEventListener('input', (e) => {
+      customZ = Number((e.target as HTMLInputElement).value);
+      syncSliderLabels();
+    });
+    backdrop.querySelector<HTMLInputElement>('#ws-range-y')?.addEventListener('input', (e) => {
+      customY = Number((e.target as HTMLInputElement).value);
+      syncSliderLabels();
+    });
+
+    backdrop.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const dir = b.dataset.dir;
+        const half = Math.max(4, Math.round(expandStep / 2));
+        const opts: GroundExpandOptions = { fillBlock };
+        if (dir === 'north') opts.addNorth = expandStep;
+        else if (dir === 'south') opts.addSouth = expandStep;
+        else if (dir === 'west') opts.addWest = expandStep;
+        else if (dir === 'east') opts.addEast = expandStep;
+        else {
+          opts.addNorth = half;
+          opts.addSouth = half;
+          opts.addWest = half;
+          opts.addEast = half;
+        }
+        callbacks.onExpand(opts);
+        backdrop.remove();
+      });
+    });
+
+    backdrop.querySelector('#ws-apply-keep')?.addEventListener('click', () => {
+      callbacks.onResizeKeep({ sizeX: customX, sizeZ: customZ, maxY: customY, fillBlock });
+      backdrop.remove();
+    });
+
+    backdrop.querySelector('#ws-create-fresh')?.addEventListener('click', () => {
+      callbacks.onCreateFresh({ sizeX: customX, sizeZ: customZ, maxY: customY });
+      backdrop.remove();
+    });
+  };
+
+  render();
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) backdrop.remove();
   });
   root.appendChild(backdrop);
 }

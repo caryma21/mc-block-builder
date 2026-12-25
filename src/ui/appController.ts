@@ -4,6 +4,7 @@ import type {
   BiomeId,
   BlockCategory,
   BlockId,
+  GroundPatch,
   LevelId,
   MobFaction,
   MobId,
@@ -24,10 +25,17 @@ import {
   type HouseTemplateId,
 } from '../render/houseTemplates';
 import {
+  applyGroundPatches,
+  applyKirbyContinentBaseplate,
   BIOMES,
+  createCustomSandboxGrid,
   createSandboxBiomeGrid,
+  expandWorldGround,
+  getDynamicLandmarks,
+  resizeWorldGrid,
   SANDBOX_MAX_Y,
   SANDBOX_WORLD_SIZE,
+  shiftGroundPatches,
   swapSandboxBiomeBaseplate,
 } from '../render/sceneHelpers';
 import { SceneManager } from '../render/sceneManager';
@@ -39,6 +47,7 @@ import {
   showSandboxSaveModal,
   showTemplateModal,
   showVictoryModal,
+  showWorldSizeModal,
 } from './gameHud';
 import { renderHomeScreen } from './homeScreen';
 import { renderLevelSelect } from './levelSelect';
@@ -62,6 +71,10 @@ export class AppController {
   private mode: 'puzzle' | 'sandbox' = 'puzzle';
   private runner: LevelRunner | null = null;
   private sandboxGrid: VoxelGrid | null = null;
+  private sandboxBaseStyle: 'biome' | 'kirby_continent' = 'biome';
+  private sandboxKirbyShiftX = 0;
+  private sandboxKirbyShiftZ = 0;
+  private sandboxGroundPatches: GroundPatch[] = [];
   private biome: BiomeId = 'grass';
   private timeOfDay: TimeOfDay = 'day';
   private toolMode: ToolMode = 'place';
@@ -315,7 +328,7 @@ export class AppController {
     scene.mount(canvasHost);
     scene.setTimeOfDay(initialTime);
     scene.syncGrid(grid);
-    scene.resetCamera(grid.sizeX);
+    scene.resetCamera(grid.sizeX, grid.sizeZ);
     this.activeScene = scene;
   }
 
@@ -346,11 +359,15 @@ export class AppController {
     this.refreshHud();
   }
 
-  startSandbox(biome: BiomeId): void {
+  startSandbox(biome: BiomeId, sizeX = SANDBOX_WORLD_SIZE, sizeZ = SANDBOX_WORLD_SIZE, maxY = SANDBOX_MAX_Y): void {
     this.cleanupActiveViews();
     this.mode = 'sandbox';
     this.biome = biome;
-    this.sandboxGrid = createSandboxBiomeGrid(biome, SANDBOX_WORLD_SIZE, SANDBOX_MAX_Y);
+    this.sandboxBaseStyle = 'biome';
+    this.sandboxKirbyShiftX = 0;
+    this.sandboxKirbyShiftZ = 0;
+    this.sandboxGroundPatches = [];
+    this.sandboxGrid = createCustomSandboxGrid(biome, sizeX, sizeZ, maxY);
     this.selectedCategory = 'basic';
     this.selectedBlock = 'oak_planks';
     this.selectedMob = 'kirby';
@@ -360,11 +377,12 @@ export class AppController {
     this.mountGameScene(this.sandboxGrid, 'day');
     if (!this.activeScene) return;
 
-    // Place Steve (Diamond Sword), Kirby (Warp Star), and Cat at center (50, 50) of the 100x100 world!
+    const cx = Math.floor(this.sandboxGrid.sizeX / 2);
+    const cz = Math.floor(this.sandboxGrid.sizeZ / 2);
     const ctrl = this.activeScene.getMobController();
-    ctrl.addMob('steve', 48, 0.5, 52, undefined, false, 'diamond_sword');
-    ctrl.addMob('kirby', 50, 0.5, 52, undefined, false, 'warp_star');
-    ctrl.addMob('cat', 52, 0.5, 52);
+    ctrl.addMob('steve', Math.max(1, cx - 2), 0.5, Math.min(this.sandboxGrid.sizeZ - 2, cz + 2), undefined, false, 'diamond_sword');
+    ctrl.addMob('kirby', cx, 0.5, Math.min(this.sandboxGrid.sizeZ - 2, cz + 2), undefined, false, 'warp_star');
+    ctrl.addMob('cat', Math.min(this.sandboxGrid.sizeX - 2, cx + 2), 0.5, Math.min(this.sandboxGrid.sizeZ - 2, cz + 2));
     this.refreshHud();
   }
 
@@ -374,6 +392,10 @@ export class AppController {
     this.cleanupActiveViews();
     this.mode = 'sandbox';
     this.biome = tpl.biome;
+    this.sandboxBaseStyle = templateId === 'kirby_dreamland' ? 'kirby_continent' : 'biome';
+    this.sandboxKirbyShiftX = 0;
+    this.sandboxKirbyShiftZ = 0;
+    this.sandboxGroundPatches = [];
     this.sandboxGrid = createSandboxBiomeGrid(tpl.biome, SANDBOX_WORLD_SIZE, SANDBOX_MAX_Y);
     applyHouseTemplate(this.sandboxGrid, templateId);
     this.selectedCategory = 'home';
@@ -474,6 +496,9 @@ export class AppController {
         sliceY: this.sliceY,
         maxSliceY: grid.maxY,
         goalCollapsed: this.goalCollapsed,
+        worldSizeX: grid.sizeX,
+        worldSizeZ: grid.sizeZ,
+        worldMaxY: grid.maxY,
       },
       {
         onHome: () => {
@@ -588,7 +613,7 @@ export class AppController {
         },
         onResetCamera: () => {
           this.sound.play('ui_click');
-          this.activeScene?.resetCamera(grid.sizeX);
+          this.activeScene?.resetCamera(grid.sizeX, grid.sizeZ);
         },
         onToggleGoalCollapsed: () => {
           this.goalCollapsed = !this.goalCollapsed;
@@ -599,12 +624,84 @@ export class AppController {
           const idx = BIOMES.findIndex((b) => b.id === this.biome);
           const next = BIOMES[(idx + 1) % BIOMES.length];
           this.biome = next.id;
+          this.sandboxBaseStyle = 'biome';
+          this.sandboxGroundPatches = [];
           // Swap only y=0 baseplate in-place so player's house & mobs are never wiped!
           swapSandboxBiomeBaseplate(this.sandboxGrid, next.id);
           this.activeScene.syncGrid(this.sandboxGrid);
           this.sound.play('ui_click');
           this.showToast(`${next.icon} 已换上「${next.nameZh}」底板（你的房子完好保留！）`, 2000);
           this.refreshHud();
+        },
+        onOpenWorldSize: () => {
+          if (!this.sandboxGrid || !this.activeScene) return;
+          this.sound.play('ui_click');
+          showWorldSizeModal(
+            this.root,
+            {
+              sizeX: this.sandboxGrid.sizeX,
+              sizeZ: this.sandboxGrid.sizeZ,
+              maxY: this.sandboxGrid.maxY,
+            },
+            {
+              onExpand: (opts) => {
+                if (!this.sandboxGrid || !this.activeScene) return;
+                const res = expandWorldGround(this.sandboxGrid, opts);
+                if (res.addedTiles <= 0) {
+                  this.showToast('🌍 地面已经达到最大 200×200 啦！', 2200);
+                  return;
+                }
+                this.sandboxGrid = res.grid;
+                this.sandboxKirbyShiftX += res.shiftX;
+                this.sandboxKirbyShiftZ += res.shiftZ;
+                this.sandboxGroundPatches = [
+                  ...shiftGroundPatches(this.sandboxGroundPatches, res.shiftX, res.shiftZ, res.grid.sizeX, res.grid.sizeZ),
+                  ...res.newGroundPatches,
+                ];
+                this.activeScene.getMobController().shiftAllMobs(res.shiftX, res.shiftZ, res.grid);
+                this.activeScene.syncGrid(res.grid);
+                this.activeScene.shiftCameraTarget(res.shiftX, res.shiftZ);
+                this.sound.play('victory');
+                this.showToast(
+                  `🌱 地面已扩容到 ${res.grid.sizeX}×${res.grid.sizeZ}（新增 ${res.addedTiles.toLocaleString()} 格地皮，房子与伙伴完好保留！）`,
+                  3000,
+                );
+                this.refreshHud();
+              },
+              onResizeKeep: (opts) => {
+                if (!this.sandboxGrid || !this.activeScene) return;
+                const res = resizeWorldGrid(this.sandboxGrid, opts);
+                this.sandboxGrid = res.grid;
+                this.sandboxKirbyShiftX += res.shiftX;
+                this.sandboxKirbyShiftZ += res.shiftZ;
+                this.sandboxGroundPatches = [
+                  ...shiftGroundPatches(this.sandboxGroundPatches, res.shiftX, res.shiftZ, res.grid.sizeX, res.grid.sizeZ),
+                  ...res.newGroundPatches,
+                ];
+                if (!this.sliceOpen || this.sliceY > res.grid.maxY) {
+                  this.sliceY = res.grid.maxY;
+                  if (!this.sliceOpen) this.activeScene.setSliceY(null);
+                }
+                this.activeScene.getMobController().shiftAllMobs(res.shiftX, res.shiftZ, res.grid);
+                this.activeScene.syncGrid(res.grid);
+                this.activeScene.shiftCameraTarget(res.shiftX, res.shiftZ);
+                this.sound.play('victory');
+                this.showToast(
+                  `📐 世界已调整为 ${res.grid.sizeX}×${res.grid.sizeZ}（限高 ${res.grid.maxY} 层），房子与伙伴已保留！`,
+                  2800,
+                );
+                this.refreshHud();
+              },
+              onCreateFresh: (opts) => {
+                this.sound.play('victory');
+                this.startSandbox(this.biome, opts.sizeX, opts.sizeZ, opts.maxY);
+                this.showToast(
+                  `✨ 已创建全新的 ${opts.sizeX}×${opts.sizeZ}（限高 ${opts.maxY} 层）空白世界！`,
+                  2600,
+                );
+              },
+            },
+          );
         },
         onOpenTemplates: () => {
           this.sound.play('ui_click');
@@ -615,7 +712,13 @@ export class AppController {
         },
         onOpenLandmarks: () => {
           this.sound.play('ui_click');
-          showLandmarkModal(this.root, (lm) => {
+          const landmarks = getDynamicLandmarks(
+            grid,
+            this.sandboxBaseStyle === 'kirby_continent',
+            this.sandboxKirbyShiftX,
+            this.sandboxKirbyShiftZ,
+          );
+          showLandmarkModal(this.root, landmarks, `${grid.sizeX}×${grid.sizeZ}`, (lm) => {
             this.sound.play('mob_enderman');
             this.activeScene?.focusCameraAt(lm.x, lm.z, lm.radius);
             this.showToast(`${lm.icon} 已飞到「${lm.nameZh}」！`, 2000);
@@ -628,9 +731,16 @@ export class AppController {
               if (!this.sandboxGrid || !this.activeScene) return;
               const thumb = this.activeScene.captureThumbnailDataUrl(240);
               this.saveData = this.storage.saveSandboxSlot(slotIdx, {
-                name: `我的方块小屋 ${slotIdx + 1}`,
+                name: `我的方块小屋 ${slotIdx + 1} (${this.sandboxGrid.sizeX}×${this.sandboxGrid.sizeZ})`,
                 biome: this.biome,
                 timeOfDay: this.timeOfDay,
+                sizeX: this.sandboxGrid.sizeX,
+                sizeZ: this.sandboxGrid.sizeZ,
+                maxY: this.sandboxGrid.maxY,
+                baseStyle: this.sandboxBaseStyle,
+                kirbyShiftX: this.sandboxKirbyShiftX,
+                kirbyShiftZ: this.sandboxKirbyShiftZ,
+                groundPatches: this.sandboxGroundPatches.length > 0 ? [...this.sandboxGroundPatches] : undefined,
                 voxels: this.sandboxGrid.serializeUserVoxels(),
                 mobs: this.activeScene.getMobController().toPlacedMobs(),
                 savedAt: Date.now(),
@@ -649,11 +759,23 @@ export class AppController {
               this.cleanupActiveViews();
               this.mode = 'sandbox';
               this.biome = slot.biome;
-              this.sandboxGrid = createSandboxBiomeGrid(slot.biome, SANDBOX_WORLD_SIZE, SANDBOX_MAX_Y);
+              const loadX = slot.sizeX ?? SANDBOX_WORLD_SIZE;
+              const loadZ = slot.sizeZ ?? SANDBOX_WORLD_SIZE;
+              const loadY = slot.maxY ?? SANDBOX_MAX_Y;
+              this.sandboxBaseStyle = slot.baseStyle ?? 'biome';
+              this.sandboxKirbyShiftX = slot.kirbyShiftX ?? 0;
+              this.sandboxKirbyShiftZ = slot.kirbyShiftZ ?? 0;
+              this.sandboxGroundPatches = slot.groundPatches ? [...slot.groundPatches] : [];
+
+              this.sandboxGrid = createCustomSandboxGrid(slot.biome, loadX, loadZ, loadY);
               // Clear starter trees so saved user voxels restore cleanly
               for (const e of this.sandboxGrid.entries()) {
                 if (!e.fixed) this.sandboxGrid.clearInitial(e.x, e.y, e.z);
               }
+              if (this.sandboxBaseStyle === 'kirby_continent') {
+                applyKirbyContinentBaseplate(this.sandboxGrid, this.sandboxKirbyShiftX, this.sandboxKirbyShiftZ);
+              }
+              applyGroundPatches(this.sandboxGrid, this.sandboxGroundPatches);
               this.sandboxGrid.applySerializedVoxels(slot.voxels);
               this.mountGameScene(this.sandboxGrid, slot.timeOfDay);
               if (this.activeScene) {

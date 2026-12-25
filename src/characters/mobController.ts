@@ -121,6 +121,21 @@ export class MobController {
     }
   }
 
+  shiftAllMobs(dx: number, dz: number, grid: VoxelGrid): void {
+    const minX = 1;
+    const maxX = Math.max(1, grid.sizeX - 2);
+    const minZ = 1;
+    const maxZ = Math.max(1, grid.sizeZ - 2);
+    for (const actor of this.actors.values()) {
+      actor.x = Math.max(minX, Math.min(maxX, actor.x + dx));
+      actor.z = Math.max(minZ, Math.min(maxZ, actor.z + dz));
+      actor.targetX = Math.max(minX, Math.min(maxX, actor.targetX + dx));
+      actor.targetZ = Math.max(minZ, Math.min(maxZ, actor.targetZ + dz));
+      actor.rig.root.position.x = actor.x;
+      actor.rig.root.position.z = actor.z;
+    }
+  }
+
   pokeMob(actorId: string): MobActor | undefined {
     const actor = this.actors.get(actorId);
     if (!actor) return undefined;

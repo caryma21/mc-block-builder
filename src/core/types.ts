@@ -209,10 +209,25 @@ export interface SerializedVoxel {
   doorOpen?: boolean;
 }
 
+export interface GroundPatch {
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  blockId: BlockId;
+}
+
 export interface SandboxSlot {
   name: string;
   biome: BiomeId;
   timeOfDay: TimeOfDay;
+  sizeX?: number;
+  sizeZ?: number;
+  maxY?: number;
+  baseStyle?: 'biome' | 'kirby_continent';
+  kirbyShiftX?: number;
+  kirbyShiftZ?: number;
+  groundPatches?: GroundPatch[];
   voxels: SerializedVoxel[];
   mobs: PlacedMob[];
   savedAt: number;

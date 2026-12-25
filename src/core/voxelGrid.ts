@@ -103,6 +103,12 @@ export class VoxelGrid {
     this.cells.delete(this.key(x, y, z));
   }
 
+  setCellRaw(x: number, y: number, z: number, cell: VoxelCell): boolean {
+    if (!this.inBounds(x, y, z)) return false;
+    this.cells.set(this.key(x, y, z), { ...cell });
+    return true;
+  }
+
   private recordChanges(changes: CellChange[]): void {
     if (changes.length === 0) return;
     this.undoStack.push(changes);

@@ -1208,6 +1208,102 @@ button:disabled {
   border: 3px solid #e2e8f0;
 }
 
+.world-size-modal {
+  max-width: 560px;
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.world-size-badge {
+  background: #eff6ff;
+  border: 2px solid #bfdbfe;
+  color: #1e3a8a;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.world-modal-section {
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.world-modal-section h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.world-sub-label {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #475569;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip-btn {
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 2px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.chip-btn.active {
+  background: #22c55e;
+  border-color: #15803d;
+  color: #fff;
+}
+
+.compass-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.compass-btn {
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
+.size-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.size-slider-row input[type='range'] {
+  width: 100%;
+  accent-color: #22c55e;
+}
+
+.world-preview-area {
+  font-size: 13px;
+  font-weight: 800;
+  color: #16a34a;
+  text-align: center;
+}
+
 /* Portrait iPad & narrow screens */
 @media (max-width: 820px) {
   .home-cards {
