@@ -12,6 +12,12 @@ export const STARTER_MOBS: readonly MobId[] = [
   'enderman',
   'cat',
   'sheep',
+  'kirby',
+  'kirby_star',
+  'kirby_creeper',
+  'kirby_enderman',
+  'kirby_axolotl',
+  'kirby_hypernova',
 ] as const;
 
 const VALID_BIOMES = new Set<BiomeId>(['grass', 'snow', 'cherry', 'island']);

@@ -79,9 +79,9 @@ export interface BlockDef {
   secondaryColor: string;
 }
 
-export type MobFaction = 'heroes' | 'animals' | 'overworld_mobs' | 'nether_end';
+export type MobFaction = 'heroes' | 'animals' | 'overworld_mobs' | 'nether_end' | 'kirby';
 
-export type MobTemplate = 'humanoid' | 'quadruped' | 'tall_float' | 'boss';
+export type MobTemplate = 'humanoid' | 'quadruped' | 'tall_float' | 'boss' | 'kirby';
 
 export type MobSoundType =
   | 'cheer'
@@ -142,7 +142,14 @@ export type MobId =
   | 'magma_cube'
   | 'wither_skeleton'
   | 'wither'
-  | 'ender_dragon';
+  | 'ender_dragon'
+  // kirby family (6)
+  | 'kirby'
+  | 'kirby_star'
+  | 'kirby_creeper'
+  | 'kirby_enderman'
+  | 'kirby_axolotl'
+  | 'kirby_hypernova';
 
 export interface MobPalette {
   body: string;

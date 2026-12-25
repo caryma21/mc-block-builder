@@ -17,7 +17,7 @@ export function renderHomeScreen(
   effectiveUnlockedCount: number,
   callbacks: HomeScreenCallbacks,
 ): void {
-  const mascots = (['creeper', 'enderman', 'steve', 'cat'] as const)
+  const mascots = (['kirby', 'creeper', 'enderman', 'steve', 'cat'] as const)
     .map(
       (id) => `
       <div class="mascot-chip">
@@ -36,7 +36,7 @@ export function renderHomeScreen(
       <div class="home-hero">
         <div class="home-mascots">${mascots}</div>
         <h1 class="home-title">我的世界：方块小镇设计师</h1>
-        <p class="home-subtitle">搭积木、盖小屋、智斗苦力怕和末影人，集齐 36 位经典伙伴！</p>
+        <p class="home-subtitle">24×24 梦幻大世界！搭积木、盖城堡、玩转苦力怕/末影人与星之卡比家族！</p>
       </div>
 
       <div class="home-cards">
@@ -50,15 +50,15 @@ export function renderHomeScreen(
         <button class="mode-card sandbox" id="btn-sandbox">
           <div class="mode-icon">🧱</div>
           <h2>自由搭积木家园</h2>
-          <p>4 大梦幻底板 + 28 种积木 + 屋顶透视，把喜欢的角色请进你的小屋！</p>
+          <p>24×24 超大底板 + 35 种积木家居 + 全 42 位角色与武器装备 + 屋顶透视！</p>
           <span class="mode-stat">支持 6 个作品存档 + 拍照</span>
         </button>
 
         <button class="mode-card dex" id="btn-dex">
           <div class="mode-icon">📖</div>
           <h2>我的世界大百科</h2>
-          <p>36 位经典角色 + 24 件武器工具与物品，全 3D 旋转观赏、合成秘籍、冷知识与语音朗读！</p>
-          <span class="mode-stat">角色 36 + 武器物品 24 · 全部开放</span>
+          <p>42 位经典与星之卡比角色 + 26 件武器与道具，全 3D 观赏、合成秘籍与语音朗读！</p>
+          <span class="mode-stat">角色 42 + 武器物品 26 · 全部开放</span>
         </button>
       </div>
 
@@ -66,8 +66,8 @@ export function renderHomeScreen(
         <button class="kirby-banner-btn" id="btn-kirby-showcase">
           <span class="kirby-star">⭐</span>
           <div style="text-align:left;">
-            <strong>参观成品样例：星之卡比梦幻家园</strong>
-            <div>巨型卡比笑脸粉红小屋 + 浮空传送之星 + 满屋蛋糕与 6 位萌宠，一键进场自由改造！</div>
+            <strong>参观大世界样例：星之卡比梦幻王国（24×24）</strong>
+            <div>卡比主城堡 + 风语樱花巨树 + 观星塔 & 浮空传送之星 + 彩虹小河拱桥 + 6 位卡比全家族！</div>
           </div>
           <span class="kirby-go">去看看 ➡️</span>
         </button>

@@ -125,8 +125,15 @@ export function swapSandboxBiomeBaseplate(grid: VoxelGrid, biome: BiomeId): void
   }
 }
 
-export function createSandboxBiomeGrid(biome: BiomeId, size = 14): VoxelGrid {
-  const grid = new VoxelGrid(size, size, 12);
+export const SANDBOX_WORLD_SIZE = 24;
+export const SANDBOX_MAX_Y = 16;
+
+export function createSandboxBiomeGrid(
+  biome: BiomeId,
+  size = SANDBOX_WORLD_SIZE,
+  maxY = SANDBOX_MAX_Y,
+): VoxelGrid {
+  const grid = new VoxelGrid(size, size, maxY);
   swapSandboxBiomeBaseplate(grid, biome);
 
   if (biome === 'cherry') {

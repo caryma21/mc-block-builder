@@ -29,11 +29,12 @@ describe('36-character classic Minecraft guidebook', () => {
   });
 
   it('filters characters by faction, world, trait, and search query', () => {
-    expect(filterGuideMobs(MOB_ROSTER, { filter: 'all', query: '' })).toHaveLength(36);
+    expect(filterGuideMobs(MOB_ROSTER, { filter: 'all', query: '' })).toHaveLength(42);
     expect(filterGuideMobs(MOB_ROSTER, { filter: 'heroes', query: '' })).toHaveLength(6);
     expect(filterGuideMobs(MOB_ROSTER, { filter: 'animals', query: '' })).toHaveLength(12);
     expect(filterGuideMobs(MOB_ROSTER, { filter: 'overworld_mobs', query: '' })).toHaveLength(10);
     expect(filterGuideMobs(MOB_ROSTER, { filter: 'nether_end', query: '' })).toHaveLength(8);
+    expect(filterGuideMobs(MOB_ROSTER, { filter: 'kirby', query: '' })).toHaveLength(6);
 
     const endMobs = filterGuideMobs(MOB_ROSTER, { filter: 'end', query: '' });
     expect(endMobs.map((m) => m.id)).toContain('ender_dragon');

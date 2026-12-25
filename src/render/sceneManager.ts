@@ -145,8 +145,8 @@ export class SceneManager {
     this.sunLight.shadow.mapSize.width = 1024;
     this.sunLight.shadow.mapSize.height = 1024;
     this.sunLight.shadow.camera.near = 1;
-    this.sunLight.shadow.camera.far = 60;
-    const d = 14;
+    this.sunLight.shadow.camera.far = 90;
+    const d = 22;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -277,7 +277,7 @@ export class SceneManager {
     this.timeOfDay = time;
     const cfg = getTimeOfDayLighting(time);
     this.scene.background = new THREE.Color(cfg.skyHex);
-    this.scene.fog = new THREE.Fog(cfg.fogHex, 30, 85);
+    this.scene.fog = new THREE.Fog(cfg.fogHex, 45, 135);
     this.ambientLight.color.setHex(cfg.ambientColor);
     this.ambientLight.intensity = cfg.ambientIntensity;
     this.sunLight.color.setHex(cfg.sunColor);
@@ -294,10 +294,10 @@ export class SceneManager {
 
   resetCamera(gridSize = 10): void {
     const center = (gridSize - 1) / 2;
-    this.target.set(center, 1.4, center);
-    this.theta = Math.PI * 0.25;
+    this.target.set(center, gridSize >= 20 ? 2.4 : 1.4, center);
+    this.theta = gridSize >= 20 ? Math.PI * 0.16 : Math.PI * 0.25;
     this.phi = Math.PI * 0.31;
-    this.radius = Math.max(13, gridSize * 1.55);
+    this.radius = Math.max(13, gridSize >= 20 ? gridSize * 1.38 : gridSize * 1.55);
     this.updateCamera();
   }
 
@@ -708,7 +708,7 @@ export class SceneManager {
         const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
         if (this.lastPinchDist > 0) {
           const delta = dist - this.lastPinchDist;
-          this.radius = Math.max(7, Math.min(30, this.radius - delta * 0.04));
+          this.radius = Math.max(7, Math.min(48, this.radius - delta * 0.05));
         }
         const panDx = (mid.x - this.lastPinchMid.x) * 0.02;
         const panDy = (mid.y - this.lastPinchMid.y) * 0.02;
@@ -743,7 +743,7 @@ export class SceneManager {
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
-    this.radius = Math.max(7, Math.min(30, this.radius + e.deltaY * 0.015));
+    this.radius = Math.max(7, Math.min(48, this.radius + e.deltaY * 0.02));
     this.updateCamera();
   };
 

@@ -520,6 +520,98 @@ function buildBoss(mob: MobDef, headless: boolean): MobRig {
   return { root, head, limbs, wings, handAnchor, mobId: mob.id, heightBlocks: mob.heightBlocks };
 }
 
+function buildKirby(mob: MobDef, headless: boolean): MobRig {
+  const root = new THREE.Group();
+  const limbs: THREE.Object3D[] = [];
+  const orbitals: THREE.Object3D[] = [];
+
+  const yOffset = mob.id === 'kirby_star' ? 0.34 : 0;
+
+  // Big iconic red Kirby shoes!
+  const footL = makeBox(0.32, 0.2, 0.44, '#e63946');
+  footL.position.set(-0.26, yOffset + 0.1, 0.08);
+  const footR = makeBox(0.32, 0.2, 0.44, '#e63946');
+  footR.position.set(0.26, yOffset + 0.1, 0.08);
+  root.add(footL, footR);
+  limbs.push(footL, footR);
+
+  // Plump round-voxel pink Kirby body (with adorable pixel face on front!)
+  const body = makeHeadMesh(0.88, 0.86, 0.86, { ...mob, palette: { ...mob.palette, head: mob.palette.body } }, headless);
+  body.position.set(0, yOffset + 0.62, 0);
+  root.add(body);
+
+  // Cute stubby pink waving arms!
+  const armL = makeBox(0.24, 0.26, 0.26, mob.palette.body);
+  armL.position.set(-0.54, yOffset + 0.68, 0.06);
+  armL.rotation.z = 0.4;
+  const armR = makeBox(0.24, 0.26, 0.26, mob.palette.body);
+  armR.position.set(0.54, yOffset + 0.68, 0.06);
+  armR.rotation.z = -0.4;
+  root.add(armL, armR);
+  limbs.push(armL, armR);
+
+  // Variant signature copy-ability hats / Warp Star!
+  if (mob.id === 'kirby_star') {
+    // Glowing 3D Golden Warp Star under Kirby's feet!
+    const starCore = makeBox(0.95, 0.18, 0.95, '#facc15', { emissive: '#f59e0b' });
+    starCore.position.set(0, 0.14, 0);
+    const starDiag = makeBox(0.95, 0.18, 0.95, '#fde047', { emissive: '#facc15' });
+    starDiag.position.set(0, 0.14, 0);
+    starDiag.rotation.y = Math.PI / 4;
+    root.add(starCore, starDiag);
+  } else if (mob.id === 'kirby_creeper') {
+    // Cute green Creeper hoodie cap!
+    const cap = makeBox(0.94, 0.26, 0.92, '#56c750');
+    cap.position.set(0, yOffset + 1.08, 0);
+    const brim = makeBox(0.32, 0.14, 0.14, '#2f7a2b');
+    brim.position.set(0, yOffset + 1.24, 0.1);
+    root.add(cap, brim);
+  } else if (mob.id === 'kirby_enderman') {
+    // Dark Enderman crown + floating mini grass block!
+    const hood = makeBox(0.94, 0.24, 0.92, '#1e1b29', { emissive: '#c084fc' });
+    hood.position.set(0, yOffset + 1.08, 0);
+    const miniGrass = makeBox(0.28, 0.28, 0.28, '#5ea832');
+    miniGrass.position.set(0, yOffset + 0.56, 0.62);
+    root.add(hood, miniGrass);
+  } else if (mob.id === 'kirby_axolotl') {
+    // 6 fluttering pink axolotl gills!
+    for (const side of [-1, 1]) {
+      for (const gy of [-0.14, 0.04, 0.22]) {
+        const gill = makeBox(0.22, 0.09, 0.08, '#e84a90');
+        gill.position.set(side * 0.54, yOffset + 0.78 + gy, -0.04);
+        root.add(gill);
+      }
+    }
+    const tail = makeBox(0.14, 0.24, 0.42, '#ff8fab');
+    tail.position.set(0, yOffset + 0.42, -0.58);
+    root.add(tail);
+  } else if (mob.id === 'kirby_hypernova') {
+    // Orbiting rainbow stars around Hypernova Kirby!
+    const rainbow = ['#ff595e', '#ffca3a', '#8ac926', '#38bdf8', '#c084fc', '#ff8fab'];
+    for (let i = 0; i < 6; i++) {
+      const star = makeBox(0.16, 0.16, 0.16, rainbow[i], { emissive: rainbow[i] });
+      const ang = (i / 6) * Math.PI * 2;
+      star.position.set(Math.cos(ang) * 0.65, yOffset + 0.85, Math.sin(ang) * 0.65);
+      root.add(star);
+      orbitals.push(star);
+    }
+  }
+
+  const handAnchor = new THREE.Group();
+  handAnchor.position.set(0.14, 0.02, 0.2);
+  armR.add(handAnchor);
+
+  return {
+    root,
+    head: body,
+    limbs,
+    orbitals: orbitals.length > 0 ? orbitals : undefined,
+    handAnchor,
+    mobId: mob.id,
+    heightBlocks: mob.heightBlocks,
+  };
+}
+
 export function attachHeldItemToRig(rig: MobRig, itemId: ItemId | null, headless = false): void {
   for (const child of [...rig.handAnchor.children]) {
     rig.handAnchor.remove(child);
@@ -557,6 +649,9 @@ export function buildMobRig(mobId: MobId, headless = false): MobRig {
       break;
     case 'boss':
       rig = buildBoss(mob, headless);
+      break;
+    case 'kirby':
+      rig = buildKirby(mob, headless);
       break;
   }
   rig.root.userData.mobId = mobId;

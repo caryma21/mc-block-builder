@@ -13,10 +13,10 @@ describe('12-level campaign data & LevelRunner', () => {
     expect(LEVELS.filter((l) => l.chapter === 3)).toHaveLength(4);
   });
 
-  it('starter 6 mobs plus all 12 level unlocks cover all 36 unique characters with zero gaps or duplicates', () => {
+  it('starter 12 mobs (6 MC + 6 Kirby) plus all 12 level unlocks cover all 42 unique characters with zero gaps or duplicates', () => {
     const allEarned = [...STARTER_MOBS, ...LEVELS.flatMap((l) => l.unlocks)];
-    expect(allEarned).toHaveLength(36);
-    expect(new Set(allEarned).size).toBe(36);
+    expect(allEarned).toHaveLength(42);
+    expect(new Set(allEarned).size).toBe(42);
 
     const rosterIds = new Set(MOB_ROSTER.map((m) => m.id));
     for (const id of allEarned) {

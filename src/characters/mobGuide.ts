@@ -36,6 +36,7 @@ export const TEMPERAMENT_LABELS: Record<MobTemperament, { labelZh: string; color
 
 export const GUIDE_FILTERS: readonly { key: GuideFilterKey; labelZh: string; icon: string }[] = [
   { key: 'all', labelZh: '全部角色', icon: '📚' },
+  { key: 'kirby', labelZh: '星之卡比', icon: '⭐' },
   { key: 'heroes', labelZh: '冒险家与守卫', icon: '🛡️' },
   { key: 'animals', labelZh: '可爱动物', icon: '🐾' },
   { key: 'overworld_mobs', labelZh: '经典怪物', icon: '💚' },
@@ -379,6 +380,62 @@ export const MOB_GUIDE_MAP: Record<MobId, MobGuideEntry> = {
     buildingTipZh: '通过第 12 关「末影龙的星空派对城堡」就能请到它！在自由家园把它放上夜空，配红石灯和彩玻璃美翻天！',
     funFactZh: '《我的世界》作者给末影龙取过一个可爱的官方小名，叫“Jean（珍）”哦！',
   },
+
+  // ======================== 星之卡比联动家族 (6) ========================
+  kirby: {
+    world: 'overworld',
+    temperament: 'friendly',
+    favoriteZh: '草莓奶油蛋糕、番茄与午睡',
+    weaknessZh: '看到甜品就会走不动路',
+    abilitiesZh: '来自波普之星的圆滚滚粉红小英雄！拥有神奇的“吸入复制能力”，还能鼓起肚子在空中轻轻漂浮！',
+    buildingTipZh: '给卡比盖一座粉红樱花圆顶小屋，客厅放两块草莓生日蛋糕和粉红地毯，他会开心到转圈！',
+    funFactZh: '卡比最经典的口头禅是软萌的“Poyo！”，而且他也是游戏史上最爱吃美食的英雄之一！',
+  },
+  kirby_star: {
+    world: 'overworld',
+    temperament: 'friendly',
+    favoriteZh: '乘着金色传送之星在蓝天滑翔',
+    weaknessZh: '飞太快容易撞进樱花树冠',
+    abilitiesZh: '来自 Kirby-v1.1 模组的招牌形态！脚踩闪亮金色传送之星自由飞行，穿梭于星光高塔与梦幻城堡之间！',
+    buildingTipZh: '在你的 24×24 大世界里建一座高高的白石英观星塔，让传送之星卡比在塔顶盘旋超梦幻！',
+    funFactZh: '传送之星是卡比最忠实的星光座驾，随时一呼唤就会嗖地飞到卡比脚下！',
+  },
+  kirby_creeper: {
+    world: 'overworld',
+    temperament: 'friendly',
+    favoriteZh: '戴着绿色苦力怕帽开派对',
+    weaknessZh: '其实有点害羞怕吓到小猫',
+    abilitiesZh: '卡比吸入苦力怕后变身的联动限定形态！戴上标志性绿方块帽，既会放可爱的星星烟花又绝不炸毁你的房子！',
+    buildingTipZh: '把苦力怕卡比和真苦力怕一起请进花园，看看谁更萌！记得给它配把钻石剑或传送之星。',
+    funFactZh: '在你的 Kirby 模组里，卡比一共能复制 16 种不同《我的世界》生物的奇妙能力！',
+  },
+  kirby_enderman: {
+    world: 'end',
+    temperament: 'friendly',
+    favoriteZh: '紫色星光瞬移与抱小草方块',
+    weaknessZh: '复制了末影人怕水的习性',
+    abilitiesZh: '吸入末影人变身的紫眸酷卡比！拥有神秘的紫色星光瞬移本领，手里还模仿末影人捧着一块迷你小草方块！',
+    buildingTipZh: '把它安置在黑曜石传送门或观星塔旁，夜晚点亮红石灯时紫眼睛超级酷炫！',
+    funFactZh: '就算复制了 3 格高末影人的超能力，末影人卡比依然保持着圆嘟嘟的超萌身高！',
+  },
+  kirby_axolotl: {
+    world: 'overworld',
+    temperament: 'friendly',
+    favoriteZh: '在清澈拱桥水池边嬉水',
+    weaknessZh: '太可爱了容易被大家抢着拍照',
+    abilitiesZh: '粉红卡比遇上粉红美西螈的“双倍萌力”合体形态！长出六只毛茸茸的粉红小鳃和可爱尾鳍！',
+    buildingTipZh: '在星之卡比梦幻王国的彩虹小河与拱桥旁放上美西螈卡比，拍照留念绝美！',
+    funFactZh: '美西螈和卡比都是游戏界最有名的“粉红色微笑小团子”，合体简直天作之合！',
+  },
+  kirby_hypernova: {
+    world: 'end',
+    temperament: 'boss',
+    favoriteZh: '绽放七彩星环与烟花派对',
+    weaknessZh: '光芒太耀眼夜晚超级显眼',
+    abilitiesZh: '吃下奇迹果实觉醒的终极彩虹卡比！周身环绕六颗旋转彩虹星星，是整个星之卡比梦幻王国的传奇大明星！',
+    buildingTipZh: '给彩虹超级卡比装备一颗「传送之星」，再切换到夜晚模式，整座城堡像童话星河一样璀璨！',
+    funFactZh: '在 Kirby-v1.1 模组里，Hypernova 彩虹卡比能召唤巨大的七彩旋风特效！',
+  },
 };
 
 export function filterGuideMobs(
@@ -397,6 +454,7 @@ export function filterGuideMobs(
       case 'animals':
       case 'overworld_mobs':
       case 'nether_end':
+      case 'kirby':
         passFilter = m.faction === opts.filter;
         break;
       case 'overworld':

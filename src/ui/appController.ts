@@ -23,7 +23,13 @@ import {
   HOUSE_TEMPLATES,
   type HouseTemplateId,
 } from '../render/houseTemplates';
-import { BIOMES, createSandboxBiomeGrid, swapSandboxBiomeBaseplate } from '../render/sceneHelpers';
+import {
+  BIOMES,
+  createSandboxBiomeGrid,
+  SANDBOX_MAX_Y,
+  SANDBOX_WORLD_SIZE,
+  swapSandboxBiomeBaseplate,
+} from '../render/sceneHelpers';
 import { SceneManager } from '../render/sceneManager';
 import { EncyclopediaView } from './encyclopedia';
 import {
@@ -37,7 +43,7 @@ import { renderHomeScreen } from './homeScreen';
 import { renderLevelSelect } from './levelSelect';
 import { formatSliceLabel, SessionGuard } from './uiUtils';
 
-const MAX_SANDBOX_MOBS = 20;
+const MAX_SANDBOX_MOBS = 30;
 
 export class AppController {
   private root: HTMLElement;
@@ -289,7 +295,11 @@ export class AppController {
         }
         const poked = ctrl.pokeMob(actorId);
         this.sound.play(`mob_${def.soundType}`);
-        if (poked?.heldItem === 'enchanted_apple' || poked?.heldItem === 'totem') {
+        if (
+          poked?.heldItem === 'enchanted_apple' ||
+          poked?.heldItem === 'totem' ||
+          poked?.heldItem === 'warp_star'
+        ) {
           scene.spawnFireworks();
           this.sound.play('firework');
           this.showToast(`✨ ${def.nameZh}挥动了「${ITEM_GUIDE_MAP[poked.heldItem].nameZh}」，漫天星光！`, 2400);
@@ -339,20 +349,21 @@ export class AppController {
     this.cleanupActiveViews();
     this.mode = 'sandbox';
     this.biome = biome;
-    this.sandboxGrid = createSandboxBiomeGrid(biome, 14);
+    this.sandboxGrid = createSandboxBiomeGrid(biome, SANDBOX_WORLD_SIZE, SANDBOX_MAX_Y);
     this.selectedCategory = 'basic';
     this.selectedBlock = 'oak_planks';
-    this.selectedMob = 'creeper';
-    this.selectedMobFaction = 'overworld_mobs';
-    this.selectedWeapon = 'diamond_sword';
+    this.selectedMob = 'kirby';
+    this.selectedMobFaction = 'kirby';
+    this.selectedWeapon = 'warp_star';
 
     this.mountGameScene(this.sandboxGrid, 'day');
     if (!this.activeScene) return;
 
-    // Place Steve (holding Diamond Sword!) + Cat as friendly welcome companions
+    // Place Steve (Diamond Sword), Kirby (Warp Star), and Cat as welcome companions!
     const ctrl = this.activeScene.getMobController();
-    ctrl.addMob('steve', 6, 0.5, 9, undefined, false, 'diamond_sword');
-    ctrl.addMob('cat', 8, 0.5, 9);
+    ctrl.addMob('steve', 10, 0.5, 13, undefined, false, 'diamond_sword');
+    ctrl.addMob('kirby', 12, 0.5, 13, undefined, false, 'warp_star');
+    ctrl.addMob('cat', 14, 0.5, 13);
     this.refreshHud();
   }
 
@@ -362,13 +373,13 @@ export class AppController {
     this.cleanupActiveViews();
     this.mode = 'sandbox';
     this.biome = tpl.biome;
-    this.sandboxGrid = createSandboxBiomeGrid(tpl.biome, 14);
+    this.sandboxGrid = createSandboxBiomeGrid(tpl.biome, SANDBOX_WORLD_SIZE, SANDBOX_MAX_Y);
     applyHouseTemplate(this.sandboxGrid, templateId);
     this.selectedCategory = 'home';
     this.selectedBlock = 'cake';
-    this.selectedMob = 'axolotl';
-    this.selectedMobFaction = 'animals';
-    this.selectedWeapon = 'enchanted_apple';
+    this.selectedMob = 'kirby';
+    this.selectedMobFaction = 'kirby';
+    this.selectedWeapon = 'warp_star';
 
     this.mountGameScene(this.sandboxGrid, 'day');
     if (!this.activeScene) return;
@@ -629,7 +640,9 @@ export class AppController {
               this.cleanupActiveViews();
               this.mode = 'sandbox';
               this.biome = slot.biome;
-              this.sandboxGrid = VoxelGrid.deserialize(14, 14, slot.voxels, 12);
+              const maxCoord = slot.voxels.reduce((m, v) => Math.max(m, v.x, v.z), 13);
+              const gridSize = maxCoord >= 14 ? SANDBOX_WORLD_SIZE : 14;
+              this.sandboxGrid = VoxelGrid.deserialize(gridSize, gridSize, slot.voxels, SANDBOX_MAX_Y);
               this.mountGameScene(this.sandboxGrid, slot.timeOfDay);
               if (this.activeScene) {
                 const mc = this.activeScene.getMobController();

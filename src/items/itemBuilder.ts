@@ -297,6 +297,32 @@ export function buildItemRig(itemId: ItemId, _headless = false): ItemRig {
       break;
     }
 
+    case 'warp_star': {
+      const star = new THREE.Group();
+      const c1 = box(0.92, 0.92, 0.24, p, { emissive: s });
+      const c2 = box(0.92, 0.92, 0.24, s, { emissive: p });
+      c2.rotation.z = Math.PI / 4;
+      const gem = box(0.34, 0.34, 0.32, '#ffffff', { emissive: p });
+      star.add(c1, c2, gem);
+      star.position.set(0, 0.95, 0);
+      root.add(star);
+      floatPart = star;
+      break;
+    }
+
+    case 'copy_ability': {
+      const orb = new THREE.Group();
+      const s1 = box(0.76, 0.76, 0.28, p, { emissive: p });
+      const s2 = box(0.76, 0.76, 0.28, s, { emissive: s });
+      s2.rotation.z = Math.PI / 4;
+      const core = box(0.38, 0.38, 0.38, a, { emissive: a });
+      orb.add(s1, s2, core);
+      orb.position.set(0, 0.95, 0);
+      root.add(orb);
+      floatPart = orb;
+      break;
+    }
+
     case 'crafting_table': {
       const cube = box(1.05, 1.05, 1.05, p);
       cube.position.set(0, 0.55, 0);

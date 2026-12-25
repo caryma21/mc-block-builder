@@ -26,6 +26,8 @@ export type ItemId =
   | 'lantern'
   | 'potion'
   | 'totem'
+  | 'warp_star'
+  | 'copy_ability'
   // daily (6)
   | 'crafting_table'
   | 'furnace'
@@ -369,6 +371,38 @@ export const ITEM_GUIDE_LIST: readonly ItemGuideEntry[] = [
     demoTextZh: '叮——！金绿色守护星光漫天绽放！',
     soundKind: 'victory',
   },
+  {
+    id: 'warp_star',
+    nameZh: '卡比传送之星',
+    nameEn: 'Kirby Warp Star',
+    category: 'magic',
+    rarity: 'legendary',
+    primaryColor: '#fde047',
+    secondaryColor: '#f59e0b',
+    accentColor: '#ff85b3',
+    recipeZh: '星之卡比模组专属：工作台用发光萤石/金锭合成召唤！',
+    usageZh: '星之卡比最神奇的金色星星神器！拿在手里就像握着一颗温暖发光的小太阳，还能召唤飞行星光拖尾！',
+    tipZh: '在自由家园点「⚔️ 给武器」把传送之星送给星之卡比或史蒂夫，点他们还能触发梦幻烟花庆祝！',
+    funFactZh: '来自你导入的 Kirby-v1.1.mcaddon 模组原版贴图与设定，是波普之星的传奇飞星！',
+    demoTextZh: '⭐ 咻——金色传送之星划出梦幻彩虹尾巴！',
+    soundKind: 'firework',
+  },
+  {
+    id: 'copy_ability',
+    nameZh: '复制能力星',
+    nameEn: 'Copy Ability Star',
+    category: 'magic',
+    rarity: 'rare',
+    primaryColor: '#ff8fab',
+    secondaryColor: '#fde047',
+    accentColor: '#38bdf8',
+    recipeZh: '星之卡比模组专属：卡比吸入神奇生物后凝聚的星光徽章！',
+    usageZh: '粉金交织的魔法星星道具，能够储存苦力怕、末影人、美西螈、蜜蜂、铁傀儡等 16 种奇妙变身能力！',
+    tipZh: '搭配星之卡比家族 6 位成员一起玩角色扮演，想变身哪种神奇生物就用哪只卡比！',
+    funFactZh: '这是 Kirby-v1.1 模组里的核心能力切换道具，每次切换都会冒出闪亮星尘特效！',
+    demoTextZh: '🌟 叮咚！复制能力启动，变身星光闪耀！',
+    soundKind: 'mob_allay',
+  },
 
   // ======================== 建筑与生活物品 (6) ========================
   {
@@ -470,6 +504,8 @@ export const ITEM_GUIDE_LIST: readonly ItemGuideEntry[] = [
 ] as const;
 
 export const EQUIPPABLE_ITEMS: readonly ItemId[] = [
+  'warp_star',
+  'copy_ability',
   'diamond_sword',
   'netherite_sword',
   'trident',
