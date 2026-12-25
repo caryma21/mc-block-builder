@@ -1304,6 +1304,49 @@ button:disabled {
   text-align: center;
 }
 
+.resume-draft-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #0ea5e9 0%, #22c55e 100%);
+  color: #fff;
+  border: 3px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 10px 24px rgba(14, 165, 233, 0.28);
+  cursor: pointer;
+}
+
+.resume-draft-btn strong {
+  display: block;
+  font-size: 17px;
+  margin-bottom: 2px;
+}
+
+.resume-draft-btn div {
+  font-size: 13px;
+  opacity: 0.95;
+}
+
+.save-tools-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.draft-restore-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #ecfdf5;
+  border: 2px solid #86efac;
+  color: #14532d;
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
 /* Portrait iPad & narrow screens */
 @media (max-width: 820px) {
   .home-cards {

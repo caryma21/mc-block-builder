@@ -4,6 +4,7 @@ import { ITEM_GUIDE_MAP, type ItemId } from '../items/itemGuide';
 import type {
   BiomeId,
   BlockId,
+  ExportedWorldFile,
   GroundPatch,
   LevelId,
   MobId,
@@ -67,6 +68,7 @@ export function createDefaultSaveData(): SaveData {
     parentUnlockAll: false,
     soundEnabled: true,
     sandboxSlots: Array.from({ length: MAX_SANDBOX_SLOTS }, () => null),
+    sandboxDraft: null,
   };
 }
 
@@ -214,6 +216,8 @@ function normalizeSaveData(raw: unknown): SaveData {
     return sanitizeSlot(candidate, i);
   });
 
+  const sandboxDraft = obj.sandboxDraft ? sanitizeSlot(obj.sandboxDraft, 0) : null;
+
   return {
     version: 1,
     completedLevels,
@@ -221,7 +225,32 @@ function normalizeSaveData(raw: unknown): SaveData {
     parentUnlockAll: Boolean(obj.parentUnlockAll),
     soundEnabled: typeof obj.soundEnabled === 'boolean' ? obj.soundEnabled : true,
     sandboxSlots: slots,
+    sandboxDraft,
   };
+}
+
+export function serializeWorldExport(slot: SandboxSlot): string {
+  const sanitized = sanitizeSlot(slot, 0) ?? slot;
+  const payload: ExportedWorldFile = {
+    format: 'cyan-mc-world',
+    version: 1,
+    exportedAt: Date.now(),
+    slot: sanitized,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function parseWorldImport(rawText: string): SandboxSlot | null {
+  if (typeof rawText !== 'string' || rawText.trim().length === 0) return null;
+  try {
+    const parsed: unknown = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const obj = parsed as Record<string, unknown>;
+    const candidate = obj.format === 'cyan-mc-world' && obj.slot ? obj.slot : parsed;
+    return sanitizeSlot(candidate, 0);
+  } catch {
+    return null;
+  }
 }
 
 export class GameStorage {
@@ -325,6 +354,26 @@ export class GameStorage {
     const next: SaveData = {
       ...data,
       sandboxSlots: nextSlots,
+    };
+    this.save(next);
+    return next;
+  }
+
+  saveSandboxDraft(slot: SandboxSlot): SaveData {
+    const data = this.load();
+    const next: SaveData = {
+      ...data,
+      sandboxDraft: slot,
+    };
+    this.save(next);
+    return next;
+  }
+
+  clearSandboxDraft(): SaveData {
+    const data = this.load();
+    const next: SaveData = {
+      ...data,
+      sandboxDraft: null,
     };
     this.save(next);
     return next;

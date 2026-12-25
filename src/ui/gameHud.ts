@@ -401,7 +401,16 @@ export function showVictoryModal(
 export function showSandboxSaveModal(
   root: HTMLElement,
   slots: Array<SandboxSlot | null>,
-  callbacks: { onSaveSlot: (idx: number) => void; onLoadSlot: (idx: number) => void; onDeleteSlot: (idx: number) => void },
+  draft: SandboxSlot | null,
+  callbacks: {
+    onSaveSlot: (idx: number) => void;
+    onLoadSlot: (idx: number) => void;
+    onDeleteSlot: (idx: number) => void;
+    onExportSlot: (idx: number) => void;
+    onExportCurrent: () => void;
+    onImportJson: (rawText: string) => void;
+    onLoadDraft: () => void;
+  },
 ): void {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
@@ -421,21 +430,46 @@ export function showSandboxSaveModal(
         }
         return `
           <div class="save-slot-card">
-            ${slot.thumbnail ? `<img src="${slot.thumbnail}" alt="${slot.name}" />` : '<div style="height:86px;border-radius:10px;background:#e2e8f0;"></div>'}
-            <strong style="font-size:14px;">${escapeHtml(slot.name)}</strong>
-            <div style="display:flex;gap:6px;">
-              <button class="primary-btn" data-load="${idx}" style="flex:1;min-height:38px;padding:0 8px;font-size:13px;">读取</button>
-              <button class="primary-btn amber" data-save="${idx}" style="flex:1;min-height:38px;padding:0 8px;font-size:13px;">覆盖</button>
-              <button class="icon-pill-btn" data-del="${idx}" style="min-width:38px;min-height:38px;padding:0 8px;">🗑️</button>
+            ${slot.thumbnail ? `<img src="${slot.thumbnail}" alt="${escapeHtml(slot.name)}" />` : '<div style="height:86px;border-radius:10px;background:#e2e8f0;"></div>'}
+            <strong style="font-size:13.5px;">${escapeHtml(slot.name)}</strong>
+            <div style="font-size:11.5px;color:#64748b;">
+              ${slot.sizeX ?? 100}×${slot.sizeZ ?? 100} · ${slot.voxels.length} 块积木 · ${slot.mobs.length} 位伙伴
+            </div>
+            <div style="display:flex;gap:5px;">
+              <button class="primary-btn" data-load="${idx}" style="flex:1;min-height:36px;padding:0 6px;font-size:12.5px;">读取</button>
+              <button class="primary-btn amber" data-save="${idx}" style="flex:1;min-height:36px;padding:0 6px;font-size:12.5px;">覆盖</button>
+              <button class="icon-pill-btn" data-export="${idx}" title="导出此槽位文件" style="min-width:34px;min-height:36px;padding:0 6px;">📤</button>
+              <button class="icon-pill-btn" data-del="${idx}" title="删除此槽位" style="min-width:34px;min-height:36px;padding:0 6px;">🗑️</button>
             </div>
           </div>
         `;
       })
       .join('');
 
+    const draftBarHtml = draft
+      ? `
+        <div class="draft-restore-bar">
+          <div style="font-size:12.5px;line-height:1.4;">
+            <strong>🔄 自动暂存草稿可用</strong>（${draft.sizeX ?? 100}×${draft.sizeZ ?? 100} · ${draft.voxels.length} 块积木）
+          </div>
+          <button class="primary-btn blue" id="save-load-draft" style="min-height:34px;padding:0 12px;font-size:12.5px;">恢复草稿</button>
+        </div>
+      `
+      : `
+        <div class="world-size-badge">
+          ✨ 搭建时会自动暂存进度，防止误关浏览器丢失！也可以用下方按钮导出文件发给家人或跨设备继续玩。
+        </div>
+      `;
+
     backdrop.innerHTML = `
-      <div class="modal-card">
-        <h2>💾 我的房子存档（6 个槽位）</h2>
+      <div class="modal-card world-size-modal">
+        <h2>💾 存档管理与跨设备备份</h2>
+        ${draftBarHtml}
+        <div class="save-tools-bar">
+          <button class="primary-btn purple" id="save-export-current" style="flex:1;min-height:42px;font-size:13.5px;">📤 导出当前世界 (.json)</button>
+          <button class="primary-btn blue" id="save-import-btn" style="flex:1;min-height:42px;font-size:13.5px;">📥 导入存档文件 (.json)</button>
+          <input type="file" id="save-import-input" accept=".json,application/json" style="display:none;" />
+        </div>
         <div class="slot-list">${cardsHtml}</div>
         <div class="modal-actions">
           <button class="icon-pill-btn" id="save-close">关闭</button>
@@ -444,6 +478,31 @@ export function showSandboxSaveModal(
     `;
 
     backdrop.querySelector('#save-close')?.addEventListener('click', () => backdrop.remove());
+    backdrop.querySelector('#save-load-draft')?.addEventListener('click', () => {
+      callbacks.onLoadDraft();
+      backdrop.remove();
+    });
+    backdrop.querySelector('#save-export-current')?.addEventListener('click', () => {
+      callbacks.onExportCurrent();
+    });
+
+    const fileInput = backdrop.querySelector<HTMLInputElement>('#save-import-input');
+    backdrop.querySelector('#save-import-btn')?.addEventListener('click', () => {
+      fileInput?.click();
+    });
+    fileInput?.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          callbacks.onImportJson(reader.result);
+          backdrop.remove();
+        }
+      };
+      reader.readAsText(file);
+    });
+
     backdrop.querySelectorAll<HTMLButtonElement>('[data-save]').forEach((b) => {
       b.addEventListener('click', () => {
         callbacks.onSaveSlot(Number(b.dataset.save));
@@ -454,6 +513,11 @@ export function showSandboxSaveModal(
       b.addEventListener('click', () => {
         callbacks.onLoadSlot(Number(b.dataset.load));
         backdrop.remove();
+      });
+    });
+    backdrop.querySelectorAll<HTMLButtonElement>('[data-export]').forEach((b) => {
+      b.addEventListener('click', () => {
+        callbacks.onExportSlot(Number(b.dataset.export));
       });
     });
     backdrop.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) => {

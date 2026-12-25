@@ -5,6 +5,7 @@ import type { SaveData } from '../core/types';
 export interface HomeScreenCallbacks {
   onOpenLevels: () => void;
   onOpenSandbox: () => void;
+  onResumeDraft: () => void;
   onOpenKirbyShowcase: () => void;
   onOpenEncyclopedia: () => void;
   onToggleSound: (enabled: boolean) => void;
@@ -62,6 +63,21 @@ export function renderHomeScreen(
         </button>
       </div>
 
+      ${
+        saveData.sandboxDraft
+          ? `<div class="home-showcase-row">
+              <button class="resume-draft-btn" id="btn-resume-draft">
+                <span class="kirby-star">🔄</span>
+                <div style="text-align:left;">
+                  <strong>继续上次自动暂存的作品（${saveData.sandboxDraft.sizeX ?? 100}×${saveData.sandboxDraft.sizeZ ?? 100}）</strong>
+                  <div>已保存 ${saveData.sandboxDraft.voxels.length} 块积木与 ${saveData.sandboxDraft.mobs.length} 位伙伴，点击立即接着盖！</div>
+                </div>
+                <span class="kirby-go">接着盖 ➡️</span>
+              </button>
+            </div>`
+          : ''
+      }
+
       <div class="home-showcase-row">
         <button class="kirby-banner-btn" id="btn-kirby-showcase">
           <span class="kirby-star">⭐</span>
@@ -79,6 +95,7 @@ export function renderHomeScreen(
 
   container.querySelector('#btn-puzzle')?.addEventListener('click', callbacks.onOpenLevels);
   container.querySelector('#btn-sandbox')?.addEventListener('click', callbacks.onOpenSandbox);
+  container.querySelector('#btn-resume-draft')?.addEventListener('click', callbacks.onResumeDraft);
   container.querySelector('#btn-kirby-showcase')?.addEventListener('click', callbacks.onOpenKirbyShowcase);
   container.querySelector('#btn-dex')?.addEventListener('click', callbacks.onOpenEncyclopedia);
   container.querySelector('#btn-settings')?.addEventListener('click', () => {

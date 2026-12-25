@@ -1,5 +1,5 @@
 import { BLOCK_MAP } from '../core/blocks';
-import { GameStorage } from '../core/storage';
+import { GameStorage, parseWorldImport, serializeWorldExport } from '../core/storage';
 import type {
   BiomeId,
   BlockCategory,
@@ -8,6 +8,7 @@ import type {
   LevelId,
   MobFaction,
   MobId,
+  SandboxSlot,
   SaveData,
   TimeOfDay,
   ToolMode,
@@ -75,6 +76,8 @@ export class AppController {
   private sandboxKirbyShiftX = 0;
   private sandboxKirbyShiftZ = 0;
   private sandboxGroundPatches: GroundPatch[] = [];
+  private sandboxDirty = false;
+  private draftSaveTimer: number | null = null;
   private biome: BiomeId = 'grass';
   private timeOfDay: TimeOfDay = 'day';
   private toolMode: ToolMode = 'place';
@@ -100,8 +103,106 @@ export class AppController {
       window.removeEventListener('pointerdown', unlockOnce);
     };
     window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('pagehide', () => this.flushSandboxDraftSave());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.flushSandboxDraftSave();
+    });
 
     this.showHome();
+  }
+
+  private buildCurrentSandboxSlot(name: string, includeThumbnail: boolean): SandboxSlot | null {
+    if (!this.sandboxGrid || !this.activeScene) return null;
+    const thumb = includeThumbnail ? this.activeScene.captureThumbnailDataUrl(240) : undefined;
+    return {
+      name,
+      biome: this.biome,
+      timeOfDay: this.timeOfDay,
+      sizeX: this.sandboxGrid.sizeX,
+      sizeZ: this.sandboxGrid.sizeZ,
+      maxY: this.sandboxGrid.maxY,
+      baseStyle: this.sandboxBaseStyle,
+      kirbyShiftX: this.sandboxKirbyShiftX,
+      kirbyShiftZ: this.sandboxKirbyShiftZ,
+      groundPatches: this.sandboxGroundPatches.length > 0 ? [...this.sandboxGroundPatches] : undefined,
+      voxels: this.sandboxGrid.serializeUserVoxels(),
+      mobs: this.activeScene.getMobController().toPlacedMobs(),
+      savedAt: Date.now(),
+      ...(thumb ? { thumbnail: thumb } : {}),
+    };
+  }
+
+  private markSandboxDirty(): void {
+    if (this.mode !== 'sandbox' || !this.sandboxGrid || !this.activeScene) return;
+    this.sandboxDirty = true;
+    if (this.draftSaveTimer !== null) window.clearTimeout(this.draftSaveTimer);
+    this.draftSaveTimer = window.setTimeout(() => {
+      this.flushSandboxDraftSave();
+    }, 900);
+  }
+
+  private flushSandboxDraftSave(): void {
+    if (this.draftSaveTimer !== null) {
+      window.clearTimeout(this.draftSaveTimer);
+      this.draftSaveTimer = null;
+    }
+    if (this.mode !== 'sandbox' || !this.sandboxDirty) return;
+    const snap = this.buildCurrentSandboxSlot(
+      `自动暂存 (${this.sandboxGrid?.sizeX ?? 100}×${this.sandboxGrid?.sizeZ ?? 100})`,
+      false,
+    );
+    if (!snap) return;
+    this.saveData = this.storage.saveSandboxDraft(snap);
+    this.sandboxDirty = false;
+  }
+
+  private downloadWorldFile(slot: SandboxSlot): void {
+    const json = serializeWorldExport(slot);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const safeName = slot.name.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 32) || 'Cyan的方块世界';
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  private loadSandboxFromSlot(slot: SandboxSlot, toastMsg?: string): void {
+    this.cleanupActiveViews();
+    this.mode = 'sandbox';
+    this.biome = slot.biome;
+    const loadX = slot.sizeX ?? SANDBOX_WORLD_SIZE;
+    const loadZ = slot.sizeZ ?? SANDBOX_WORLD_SIZE;
+    const loadY = slot.maxY ?? SANDBOX_MAX_Y;
+    this.sandboxBaseStyle = slot.baseStyle ?? 'biome';
+    this.sandboxKirbyShiftX = slot.kirbyShiftX ?? 0;
+    this.sandboxKirbyShiftZ = slot.kirbyShiftZ ?? 0;
+    this.sandboxGroundPatches = slot.groundPatches ? [...slot.groundPatches] : [];
+    this.sandboxDirty = false;
+
+    this.sandboxGrid = createCustomSandboxGrid(slot.biome, loadX, loadZ, loadY);
+    for (const e of this.sandboxGrid.entries()) {
+      if (!e.fixed) this.sandboxGrid.clearInitial(e.x, e.y, e.z);
+    }
+    if (this.sandboxBaseStyle === 'kirby_continent') {
+      applyKirbyContinentBaseplate(this.sandboxGrid, this.sandboxKirbyShiftX, this.sandboxKirbyShiftZ);
+    }
+    applyGroundPatches(this.sandboxGrid, this.sandboxGroundPatches);
+    this.sandboxGrid.applySerializedVoxels(slot.voxels);
+    this.mountGameScene(this.sandboxGrid, slot.timeOfDay);
+    if (this.activeScene) {
+      const mc = this.activeScene.getMobController();
+      for (const m of slot.mobs) {
+        const def = MOB_MAP[m.mobId];
+        mc.addMob(m.mobId, m.x, def.flying ? Math.max(2, m.y) : m.y - 0.5, m.z, m.id, false, m.heldItem);
+      }
+    }
+    this.sound.play('xp_ding');
+    this.showToast(toastMsg ?? `📂 已读取「${slot.name}」！`);
+    this.refreshHud();
   }
 
   private getEffectiveUnlockedMobs(): MobId[] {
@@ -112,6 +213,7 @@ export class AppController {
   }
 
   private cleanupActiveViews(): void {
+    this.flushSandboxDraftSave();
     this.sessionGuard.invalidate();
     if (this.toastTimer !== null) {
       window.clearTimeout(this.toastTimer);
@@ -156,6 +258,11 @@ export class AppController {
       onOpenSandbox: () => {
         this.sound.play('ui_click');
         this.startSandbox('grass');
+      },
+      onResumeDraft: () => {
+        if (!this.saveData.sandboxDraft) return;
+        this.sound.play('victory');
+        this.loadSandboxFromSlot(this.saveData.sandboxDraft, '🔄 已恢复上次自动暂存的作品，继续搭建吧！');
       },
       onOpenKirbyShowcase: () => {
         this.sound.play('victory');
@@ -237,6 +344,7 @@ export class AppController {
           const def = BLOCK_MAP[this.selectedBlock];
           this.sound.play(soundForBlockPlace(def.soundGroup));
           scene.syncGrid(g);
+          this.markSandboxDirty();
           this.refreshHud();
         } else if (this.selectedBlock === 'oak_door') {
           this.showToast('🚪 橡木门需要上下 2 格空位才能放哦！', 2000);
@@ -251,6 +359,7 @@ export class AppController {
           this.sound.play('break');
           scene.spawnBreakParticles(cell.x, cell.y, cell.z, BLOCK_MAP[existing.blockId].primaryColor);
           scene.syncGrid(g);
+          this.markSandboxDirty();
           this.refreshHud();
         } else if (existing.fixed) {
           this.showToast('这块底板/预设墙是固定保护的哦！', 1400);
@@ -262,6 +371,7 @@ export class AppController {
         if (g.toggleDoor(cell.x, cell.y, cell.z)) {
           this.sound.play('door');
           scene.syncGrid(g);
+          this.markSandboxDirty();
         }
       },
       onTapPlaceMob: (cell) => {
@@ -278,6 +388,7 @@ export class AppController {
         ctrl.addMob(this.selectedMob, cell.x, yPos, cell.z, undefined, stayFixed);
         this.sound.play(`mob_${def.soundType}`);
         this.showToast(`欢迎 ${def.nameZh} 住进院子！`, 1500);
+        this.markSandboxDirty();
         this.refreshHud();
       },
       onTapExistingMob: (actorId, mobId) => {
@@ -286,6 +397,7 @@ export class AppController {
         const def = MOB_MAP[mobId];
         if (this.toolMode === 'equip') {
           ctrl.equipMob(actorId, this.selectedWeapon);
+          this.markSandboxDirty();
           if (this.selectedWeapon) {
             const item = ITEM_GUIDE_MAP[this.selectedWeapon];
             this.sound.play(item.soundKind);
@@ -303,6 +415,7 @@ export class AppController {
           if (!isLevelInitial) {
             ctrl.removeMob(actorId);
             this.sound.play('ui_click');
+            this.markSandboxDirty();
             this.refreshHud();
             return;
           }
@@ -509,6 +622,7 @@ export class AppController {
           if (grid.undo()) {
             this.sound.play('ui_click');
             this.activeScene?.syncGrid(grid);
+            this.markSandboxDirty();
             this.refreshHud();
           }
         },
@@ -516,6 +630,7 @@ export class AppController {
           if (grid.redo()) {
             this.sound.play('ui_click');
             this.activeScene?.syncGrid(grid);
+            this.markSandboxDirty();
             this.refreshHud();
           }
         },
@@ -524,6 +639,7 @@ export class AppController {
           this.timeOfDay = order[(order.indexOf(this.timeOfDay) + 1) % order.length];
           this.sound.play('ui_click');
           this.activeScene?.setTimeOfDay(this.timeOfDay);
+          this.markSandboxDirty();
           this.refreshHud();
         },
         onToggleSound: () => {
@@ -630,6 +746,7 @@ export class AppController {
           swapSandboxBiomeBaseplate(this.sandboxGrid, next.id);
           this.activeScene.syncGrid(this.sandboxGrid);
           this.sound.play('ui_click');
+          this.markSandboxDirty();
           this.showToast(`${next.icon} 已换上「${next.nameZh}」底板（你的房子完好保留！）`, 2000);
           this.refreshHud();
         },
@@ -662,6 +779,7 @@ export class AppController {
                 this.activeScene.syncGrid(res.grid);
                 this.activeScene.shiftCameraTarget(res.shiftX, res.shiftZ);
                 this.sound.play('victory');
+                this.markSandboxDirty();
                 this.showToast(
                   `🌱 地面已扩容到 ${res.grid.sizeX}×${res.grid.sizeZ}（新增 ${res.addedTiles.toLocaleString()} 格地皮，房子与伙伴完好保留！）`,
                   3000,
@@ -686,6 +804,7 @@ export class AppController {
                 this.activeScene.syncGrid(res.grid);
                 this.activeScene.shiftCameraTarget(res.shiftX, res.shiftZ);
                 this.sound.play('victory');
+                this.markSandboxDirty();
                 this.showToast(
                   `📐 世界已调整为 ${res.grid.sizeX}×${res.grid.sizeZ}（限高 ${res.grid.maxY} 层），房子与伙伴已保留！`,
                   2800,
@@ -695,6 +814,7 @@ export class AppController {
               onCreateFresh: (opts) => {
                 this.sound.play('victory');
                 this.startSandbox(this.biome, opts.sizeX, opts.sizeZ, opts.maxY);
+                this.markSandboxDirty();
                 this.showToast(
                   `✨ 已创建全新的 ${opts.sizeX}×${opts.sizeZ}（限高 ${opts.maxY} 层）空白世界！`,
                   2600,
@@ -725,27 +845,16 @@ export class AppController {
           });
         },
         onOpenSaveModal: () => {
+          this.flushSandboxDraftSave();
           this.sound.play('ui_click');
-          showSandboxSaveModal(this.root, this.saveData.sandboxSlots, {
+          showSandboxSaveModal(this.root, this.saveData.sandboxSlots, this.saveData.sandboxDraft, {
             onSaveSlot: (slotIdx) => {
-              if (!this.sandboxGrid || !this.activeScene) return;
-              const thumb = this.activeScene.captureThumbnailDataUrl(240);
-              this.saveData = this.storage.saveSandboxSlot(slotIdx, {
-                name: `我的方块小屋 ${slotIdx + 1} (${this.sandboxGrid.sizeX}×${this.sandboxGrid.sizeZ})`,
-                biome: this.biome,
-                timeOfDay: this.timeOfDay,
-                sizeX: this.sandboxGrid.sizeX,
-                sizeZ: this.sandboxGrid.sizeZ,
-                maxY: this.sandboxGrid.maxY,
-                baseStyle: this.sandboxBaseStyle,
-                kirbyShiftX: this.sandboxKirbyShiftX,
-                kirbyShiftZ: this.sandboxKirbyShiftZ,
-                groundPatches: this.sandboxGroundPatches.length > 0 ? [...this.sandboxGroundPatches] : undefined,
-                voxels: this.sandboxGrid.serializeUserVoxels(),
-                mobs: this.activeScene.getMobController().toPlacedMobs(),
-                savedAt: Date.now(),
-                thumbnail: thumb,
-              });
+              const snap = this.buildCurrentSandboxSlot(
+                `Cyan的方块小屋 ${slotIdx + 1} (${this.sandboxGrid?.sizeX ?? 100}×${this.sandboxGrid?.sizeZ ?? 100})`,
+                true,
+              );
+              if (!snap) return;
+              this.saveData = this.storage.saveSandboxSlot(slotIdx, snap);
               this.sound.play('xp_ding');
               if (this.storage.lastWritePersisted()) {
                 this.showToast(`💾 已保存到槽位 ${slotIdx + 1}！`);
@@ -756,43 +865,43 @@ export class AppController {
             onLoadSlot: (slotIdx) => {
               const slot = this.saveData.sandboxSlots[slotIdx];
               if (!slot) return;
-              this.cleanupActiveViews();
-              this.mode = 'sandbox';
-              this.biome = slot.biome;
-              const loadX = slot.sizeX ?? SANDBOX_WORLD_SIZE;
-              const loadZ = slot.sizeZ ?? SANDBOX_WORLD_SIZE;
-              const loadY = slot.maxY ?? SANDBOX_MAX_Y;
-              this.sandboxBaseStyle = slot.baseStyle ?? 'biome';
-              this.sandboxKirbyShiftX = slot.kirbyShiftX ?? 0;
-              this.sandboxKirbyShiftZ = slot.kirbyShiftZ ?? 0;
-              this.sandboxGroundPatches = slot.groundPatches ? [...slot.groundPatches] : [];
-
-              this.sandboxGrid = createCustomSandboxGrid(slot.biome, loadX, loadZ, loadY);
-              // Clear starter trees so saved user voxels restore cleanly
-              for (const e of this.sandboxGrid.entries()) {
-                if (!e.fixed) this.sandboxGrid.clearInitial(e.x, e.y, e.z);
-              }
-              if (this.sandboxBaseStyle === 'kirby_continent') {
-                applyKirbyContinentBaseplate(this.sandboxGrid, this.sandboxKirbyShiftX, this.sandboxKirbyShiftZ);
-              }
-              applyGroundPatches(this.sandboxGrid, this.sandboxGroundPatches);
-              this.sandboxGrid.applySerializedVoxels(slot.voxels);
-              this.mountGameScene(this.sandboxGrid, slot.timeOfDay);
-              if (this.activeScene) {
-                const mc = this.activeScene.getMobController();
-                for (const m of slot.mobs) {
-                  const def = MOB_MAP[m.mobId];
-                  mc.addMob(m.mobId, m.x, def.flying ? Math.max(2, m.y) : m.y - 0.5, m.z, m.id, false, m.heldItem);
-                }
-              }
-              this.sound.play('xp_ding');
-              this.showToast(`📂 已读取「${slot.name}」！`);
-              this.refreshHud();
+              this.loadSandboxFromSlot(slot);
             },
             onDeleteSlot: (slotIdx) => {
               this.saveData = this.storage.deleteSandboxSlot(slotIdx);
               this.sound.play('ui_click');
               this.showToast(`🗑️ 已清空槽位 ${slotIdx + 1}`);
+            },
+            onExportSlot: (slotIdx) => {
+              const slot = this.saveData.sandboxSlots[slotIdx];
+              if (!slot) return;
+              this.downloadWorldFile(slot);
+              this.sound.play('xp_ding');
+              this.showToast(`📤 已导出「${slot.name}」备份文件！`, 2600);
+            },
+            onExportCurrent: () => {
+              const snap = this.buildCurrentSandboxSlot(
+                `Cyan的方块世界_${this.sandboxGrid?.sizeX ?? 100}x${this.sandboxGrid?.sizeZ ?? 100}`,
+                true,
+              );
+              if (!snap) return;
+              this.downloadWorldFile(snap);
+              this.sound.play('xp_ding');
+              this.showToast('📤 已导出当前世界 .json 文件！可存到 iCloud 或发给家人！', 3000);
+            },
+            onImportJson: (rawText) => {
+              const parsed = parseWorldImport(rawText);
+              if (!parsed) {
+                this.sound.play('gentle_fail');
+                this.showToast('⚠️ 这个文件不是有效的方块小镇存档哦！', 3000);
+                return;
+              }
+              this.saveData = this.storage.saveSandboxDraft(parsed);
+              this.loadSandboxFromSlot(parsed, `📥 成功导入「${parsed.name}」！点「💾 存档」可长期保存`);
+            },
+            onLoadDraft: () => {
+              if (!this.saveData.sandboxDraft) return;
+              this.loadSandboxFromSlot(this.saveData.sandboxDraft, '🔄 已恢复上次自动暂存的作品！');
             },
           });
         },

@@ -234,6 +234,13 @@ export interface SandboxSlot {
   thumbnail?: string;
 }
 
+export interface ExportedWorldFile {
+  format: 'cyan-mc-world';
+  version: 1;
+  exportedAt: number;
+  slot: SandboxSlot;
+}
+
 export interface SaveData {
   version: 1;
   completedLevels: LevelId[];
@@ -241,4 +248,5 @@ export interface SaveData {
   parentUnlockAll: boolean;
   soundEnabled: boolean;
   sandboxSlots: Array<SandboxSlot | null>;
+  sandboxDraft: SandboxSlot | null;
 }
