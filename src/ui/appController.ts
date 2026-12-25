@@ -1,0 +1,562 @@
+import { BLOCK_MAP } from '../core/blocks';
+import { GameStorage } from '../core/storage';
+import type {
+  BiomeId,
+  BlockCategory,
+  BlockId,
+  LevelId,
+  MobId,
+  SaveData,
+  TimeOfDay,
+  ToolMode,
+} from '../core/types';
+import { VoxelGrid } from '../core/voxelGrid';
+import { MOB_MAP, MOB_ROSTER } from '../characters/roster';
+import { getLevelById } from '../levels/levelData';
+import { LevelRunner } from '../levels/levelRunner';
+import { SoundEngine, soundForBlockPlace } from '../render/audio';
+import { BIOMES, createSandboxBiomeGrid, swapSandboxBiomeBaseplate } from '../render/sceneHelpers';
+import { SceneManager } from '../render/sceneManager';
+import { EncyclopediaView } from './encyclopedia';
+import { renderGameHud, showPhotoModal, showSandboxSaveModal, showVictoryModal } from './gameHud';
+import { renderHomeScreen } from './homeScreen';
+import { renderLevelSelect } from './levelSelect';
+import { formatSliceLabel, SessionGuard } from './uiUtils';
+
+const MAX_SANDBOX_MOBS = 20;
+
+export class AppController {
+  private root: HTMLElement;
+  private storage = new GameStorage();
+  private sound = new SoundEngine();
+  private saveData: SaveData;
+
+  private activeScene: SceneManager | null = null;
+  private activeDex: EncyclopediaView | null = null;
+  private hudRoot: HTMLElement | null = null;
+  private toastEl: HTMLElement | null = null;
+  private toastTimer: number | null = null;
+
+  // Active game session state
+  private mode: 'puzzle' | 'sandbox' = 'puzzle';
+  private runner: LevelRunner | null = null;
+  private sandboxGrid: VoxelGrid | null = null;
+  private biome: BiomeId = 'grass';
+  private timeOfDay: TimeOfDay = 'day';
+  private toolMode: ToolMode = 'place';
+  private selectedCategory: BlockCategory = 'basic';
+  private selectedBlock: BlockId = 'oak_planks';
+  private selectedMob: MobId = 'cat';
+  private sliceOpen = false;
+  private sliceY = 12;
+  private goalCollapsed = false;
+  private verifying = false;
+  private sessionGuard = new SessionGuard();
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+    this.saveData = this.storage.load();
+    this.sound.setEnabled(this.saveData.soundEnabled);
+
+    // Unlock Web Audio on first touch/click anywhere
+    const unlockOnce = () => {
+      this.sound.unlock();
+      window.removeEventListener('pointerdown', unlockOnce);
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+
+    this.showHome();
+  }
+
+  private getEffectiveUnlockedMobs(): MobId[] {
+    return this.storage.getEffectiveUnlockedMobs(
+      this.saveData,
+      MOB_ROSTER.map((m) => m.id),
+    );
+  }
+
+  private cleanupActiveViews(): void {
+    this.sessionGuard.invalidate();
+    if (this.toastTimer !== null) {
+      window.clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    if (this.activeScene) {
+      this.activeScene.dispose();
+      this.activeScene = null;
+    }
+    if (this.activeDex) {
+      this.activeDex.dispose();
+      this.activeDex = null;
+    }
+    this.hudRoot = null;
+    this.toastEl = null;
+    this.runner = null;
+    this.verifying = false;
+  }
+
+  private showToast(msg: string, durationMs = 2600): void {
+    if (!this.toastEl) {
+      this.toastEl = document.createElement('div');
+      this.toastEl.className = 'toast-banner';
+      this.root.appendChild(this.toastEl);
+    }
+    this.toastEl.textContent = msg;
+    this.toastEl.style.display = 'block';
+    if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      if (this.toastEl) this.toastEl.style.display = 'none';
+    }, durationMs);
+  }
+
+  showHome(): void {
+    this.cleanupActiveViews();
+    this.saveData = this.storage.load();
+    renderHomeScreen(this.root, this.saveData, this.getEffectiveUnlockedMobs().length, {
+      onOpenLevels: () => {
+        this.sound.play('ui_click');
+        this.showLevelSelect();
+      },
+      onOpenSandbox: () => {
+        this.sound.play('ui_click');
+        this.startSandbox('grass');
+      },
+      onOpenEncyclopedia: () => {
+        this.sound.play('ui_click');
+        this.showEncyclopedia('creeper');
+      },
+      onToggleSound: (enabled) => {
+        this.saveData = this.storage.setSoundEnabled(enabled);
+        this.sound.setEnabled(enabled);
+        this.showHome();
+      },
+      onToggleParentUnlock: (enabled) => {
+        this.saveData = this.storage.setParentUnlockAll(enabled);
+        this.sound.play('xp_ding');
+        this.showHome();
+      },
+    });
+  }
+
+  showLevelSelect(): void {
+    this.cleanupActiveViews();
+    this.saveData = this.storage.load();
+    renderLevelSelect(this.root, this.saveData, this.storage, {
+      onBack: () => {
+        this.sound.play('ui_click');
+        this.showHome();
+      },
+      onSelectLevel: (levelId) => {
+        this.sound.play('ui_click');
+        this.startLevel(levelId);
+      },
+    });
+  }
+
+  showEncyclopedia(initialMob: MobId = 'creeper'): void {
+    this.cleanupActiveViews();
+    this.activeDex = new EncyclopediaView(
+      this.root,
+      this.getEffectiveUnlockedMobs(),
+      this.sound,
+      () => {
+        this.sound.play('ui_click');
+        this.showHome();
+      },
+      initialMob,
+    );
+  }
+
+  private getCurrentGrid(): VoxelGrid {
+    if (this.mode === 'puzzle' && this.runner) return this.runner.grid;
+    return this.sandboxGrid!;
+  }
+
+  private mountGameScene(grid: VoxelGrid, initialTime: TimeOfDay): void {
+    this.root.innerHTML = `
+      <div class="game-shell">
+        <div class="canvas-host" id="canvas-host"></div>
+        <div id="hud-overlay"></div>
+      </div>
+    `;
+    const canvasHost = this.root.querySelector('#canvas-host') as HTMLElement;
+    this.hudRoot = this.root.querySelector('#hud-overlay') as HTMLElement;
+
+    this.timeOfDay = initialTime;
+    this.toolMode = 'place';
+    this.sliceOpen = false;
+    this.sliceY = grid.maxY;
+    this.goalCollapsed = false;
+
+    const scene = new SceneManager({
+      onTapPlace: (target) => {
+        if (this.verifying) return;
+        const g = this.getCurrentGrid();
+        const activeSlice = this.sliceOpen && this.sliceY < g.maxY ? this.sliceY : null;
+        if (g.place(target.x, target.y, target.z, this.selectedBlock, activeSlice)) {
+          const def = BLOCK_MAP[this.selectedBlock];
+          this.sound.play(soundForBlockPlace(def.soundGroup));
+          scene.syncGrid(g);
+          this.refreshHud();
+        }
+      },
+      onTapBreak: (cell) => {
+        if (this.verifying) return;
+        const g = this.getCurrentGrid();
+        const existing = g.get(cell.x, cell.y, cell.z);
+        if (!existing) return;
+        if (g.remove(cell.x, cell.y, cell.z)) {
+          this.sound.play('break');
+          scene.spawnBreakParticles(cell.x, cell.y, cell.z, BLOCK_MAP[existing.blockId].primaryColor);
+          scene.syncGrid(g);
+          this.refreshHud();
+        } else if (existing.fixed) {
+          this.showToast('这块底板/预设墙是固定保护的哦！', 1400);
+        }
+      },
+      onTapDoor: (cell) => {
+        if (this.verifying) return;
+        const g = this.getCurrentGrid();
+        if (g.toggleDoor(cell.x, cell.y, cell.z)) {
+          this.sound.play('door');
+          scene.syncGrid(g);
+        }
+      },
+      onTapPlaceMob: (cell) => {
+        if (this.verifying) return;
+        const ctrl = scene.getMobController();
+        if (ctrl.count() >= MAX_SANDBOX_MOBS) {
+          this.showToast(`院子里已经有 ${MAX_SANDBOX_MOBS} 位伙伴啦，点伙伴可以互动！`);
+          return;
+        }
+        const def = MOB_MAP[this.selectedMob];
+        const yPos = def.flying ? Math.max(2.0, cell.y + 0.5) : cell.y - 0.5;
+        // Keep puzzle-placed mobs (like Level 6 guard cats) strictly on their chosen post
+        const stayFixed = this.mode === 'puzzle';
+        ctrl.addMob(this.selectedMob, cell.x, yPos, cell.z, undefined, stayFixed);
+        this.sound.play(`mob_${def.soundType}`);
+        this.showToast(`欢迎 ${def.nameZh} 住进院子！`, 1500);
+        this.refreshHud();
+      },
+      onTapExistingMob: (actorId, mobId) => {
+        const ctrl = scene.getMobController();
+        if (this.toolMode === 'break') {
+          // Allow removing placed non-starter mobs in break mode
+          const isLevelInitial =
+            this.mode === 'puzzle' && this.runner?.level.initialMobs.some((m) => m.id === actorId);
+          if (!isLevelInitial) {
+            ctrl.removeMob(actorId);
+            this.sound.play('ui_click');
+            this.refreshHud();
+            return;
+          }
+        }
+        ctrl.pokeMob(actorId);
+        const def = MOB_MAP[mobId];
+        this.sound.play(`mob_${def.soundType}`);
+        this.showToast(def.pokeTextZh, 2200);
+      },
+    });
+
+    scene.mount(canvasHost);
+    scene.setTimeOfDay(initialTime);
+    scene.syncGrid(grid);
+    scene.resetCamera(grid.sizeX);
+    this.activeScene = scene;
+  }
+
+  startLevel(levelId: LevelId): void {
+    this.cleanupActiveViews();
+    const level = getLevelById(levelId);
+    this.mode = 'puzzle';
+    this.biome = level.biome;
+    this.runner = new LevelRunner(level);
+    this.selectedBlock = level.allowedBlocks[0] ?? 'oak_planks';
+    this.selectedMob = level.allowMobPlacement?.[0] ?? 'cat';
+
+    this.mountGameScene(this.runner.grid, level.initialTime);
+    if (!this.activeScene) return;
+
+    this.activeScene.setTorchPreviewOverlay(Boolean(level.torchPreviewOverlay));
+    this.activeScene.setPortalOrigin(level.portalOrigin ?? null);
+    this.activeScene.setGhostBlocks(level.ghostBlueprint, false);
+
+    // Populate initial host/guest mobs
+    const ctrl = this.activeScene.getMobController();
+    for (const m of level.initialMobs) {
+      const def = MOB_MAP[m.mobId];
+      const yPos = def.flying ? Math.max(2.0, m.y) : m.y - 0.5;
+      ctrl.addMob(m.mobId, m.x, yPos, m.z, m.id, level.id === 1 || level.id === 5);
+    }
+
+    this.refreshHud();
+  }
+
+  startSandbox(biome: BiomeId): void {
+    this.cleanupActiveViews();
+    this.mode = 'sandbox';
+    this.biome = biome;
+    this.sandboxGrid = createSandboxBiomeGrid(biome, 14);
+    this.selectedCategory = 'basic';
+    this.selectedBlock = 'oak_planks';
+    this.selectedMob = 'creeper';
+
+    this.mountGameScene(this.sandboxGrid, 'day');
+    if (!this.activeScene) return;
+
+    // Place Steve + Cat as friendly welcome companions
+    const ctrl = this.activeScene.getMobController();
+    ctrl.addMob('steve', 6, 0.5, 9);
+    ctrl.addMob('cat', 8, 0.5, 9);
+    this.refreshHud();
+  }
+
+  private async handleVerifyLevel(): Promise<void> {
+    if (this.verifying || !this.runner || !this.activeScene) return;
+    this.verifying = true;
+    const token = this.sessionGuard.current();
+
+    const mobs = this.activeScene.getMobController().toPlacedMobs();
+    const outcome = this.runner.verify(mobs, this.saveData.unlockedMobs);
+
+    if (this.runner.level.hasNightTest && this.runner.level.testMobs) {
+      this.showToast('🌙 天黑啦！快看看房子能不能挡住调皮怪物……', 1600);
+      await this.activeScene.playNightTestAnimation(this.runner.level.testMobs, outcome.passed);
+    }
+
+    if (!this.sessionGuard.isCurrent(token) || !this.runner || !this.activeScene) {
+      return;
+    }
+
+    this.verifying = false;
+
+    if (outcome.passed) {
+      this.saveData = this.storage.markLevelComplete(this.runner.level.id, this.runner.level.unlocks);
+      this.sound.play('victory');
+      this.sound.play('firework');
+      this.activeScene.spawnFireworks();
+      this.refreshHud();
+
+      const currentLevel = this.runner.level;
+      showVictoryModal(this.root, currentLevel, outcome.newlyUnlocked, {
+        onNextLevel: () => {
+          const nextId = Math.min(12, currentLevel.id + 1) as LevelId;
+          this.startLevel(nextId);
+        },
+        onOpenDex: (mobId) => {
+          this.showEncyclopedia(mobId);
+        },
+        onClose: () => {},
+      });
+    } else {
+      this.sound.play('gentle_fail');
+      this.showToast(outcome.feedbackZh, 3600);
+      this.refreshHud();
+    }
+  }
+
+  private refreshHud(): void {
+    if (!this.hudRoot || !this.activeScene) return;
+    const grid = this.getCurrentGrid();
+    const ctrl = this.activeScene.getMobController();
+    const objectives =
+      this.mode === 'puzzle' && this.runner ? this.runner.evaluateLive(ctrl.toPlacedMobs()) : undefined;
+
+    renderGameHud(
+      this.hudRoot,
+      {
+        mode: this.mode,
+        level: this.runner?.level,
+        objectives,
+        biome: this.biome,
+        timeOfDay: this.timeOfDay,
+        soundEnabled: this.saveData.soundEnabled,
+        canUndo: grid.canUndo(),
+        canRedo: grid.canRedo(),
+        toolMode: this.toolMode,
+        selectedBlock: this.selectedBlock,
+        selectedCategory: this.selectedCategory,
+        selectedMob: this.selectedMob,
+        unlockedMobs: this.getEffectiveUnlockedMobs(),
+        placedMobCount: ctrl.count(),
+        maxMobs: MAX_SANDBOX_MOBS,
+        ghostVisible: this.runner?.ghostVisible ?? false,
+        sliceOpen: this.sliceOpen,
+        sliceY: this.sliceY,
+        maxSliceY: grid.maxY,
+        goalCollapsed: this.goalCollapsed,
+      },
+      {
+        onHome: () => {
+          this.sound.play('ui_click');
+          this.showHome();
+        },
+        onUndo: () => {
+          if (grid.undo()) {
+            this.sound.play('ui_click');
+            this.activeScene?.syncGrid(grid);
+            this.refreshHud();
+          }
+        },
+        onRedo: () => {
+          if (grid.redo()) {
+            this.sound.play('ui_click');
+            this.activeScene?.syncGrid(grid);
+            this.refreshHud();
+          }
+        },
+        onCycleTime: () => {
+          const order: TimeOfDay[] = ['day', 'dusk', 'night'];
+          this.timeOfDay = order[(order.indexOf(this.timeOfDay) + 1) % order.length];
+          this.sound.play('ui_click');
+          this.activeScene?.setTimeOfDay(this.timeOfDay);
+          this.refreshHud();
+        },
+        onToggleSound: () => {
+          this.saveData = this.storage.setSoundEnabled(!this.saveData.soundEnabled);
+          this.sound.setEnabled(this.saveData.soundEnabled);
+          this.refreshHud();
+        },
+        onToggleGhost: () => {
+          if (!this.runner || !this.activeScene) return;
+          this.runner.ghostVisible = !this.runner.ghostVisible;
+          this.sound.play('ui_click');
+          this.activeScene.setGhostBlocks(this.runner.level.ghostBlueprint, this.runner.ghostVisible);
+          if (this.runner.ghostVisible) {
+            this.showToast(`💡 ${this.runner.level.hintZh}`, 3400);
+          }
+          this.refreshHud();
+        },
+        onResetLevel: () => {
+          if (!this.runner) return;
+          this.sound.play('ui_click');
+          this.startLevel(this.runner.level.id);
+        },
+        onVerifyLevel: () => {
+          void this.handleVerifyLevel();
+        },
+        onSetToolMode: (m) => {
+          this.toolMode = m;
+          this.sound.play('ui_click');
+          this.activeScene?.setToolMode(m);
+          this.refreshHud();
+        },
+        onSelectBlock: (blockId) => {
+          this.selectedBlock = blockId;
+          this.toolMode = 'place';
+          this.sound.play('ui_click');
+          this.activeScene?.setToolMode('place');
+          this.refreshHud();
+        },
+        onSelectCategory: (cat) => {
+          this.selectedCategory = cat;
+          this.sound.play('ui_click');
+          this.refreshHud();
+        },
+        onSelectMob: (mobId) => {
+          this.selectedMob = mobId;
+          this.toolMode = 'mob';
+          this.sound.play('ui_click');
+          this.activeScene?.setToolMode('mob');
+          this.refreshHud();
+        },
+        onToggleSlice: () => {
+          this.sliceOpen = !this.sliceOpen;
+          if (!this.sliceOpen) {
+            this.sliceY = grid.maxY;
+            this.activeScene?.setSliceY(null);
+          } else {
+            this.sliceY = Math.min(3, grid.maxY);
+            this.activeScene?.setSliceY(this.sliceY);
+            this.showToast('🏠 屋顶透视已开启！拖动滑块看室内并摆放家具', 2200);
+          }
+          this.sound.play('ui_click');
+          this.refreshHud();
+        },
+        onChangeSliceY: (y) => {
+          this.sliceY = y;
+          this.activeScene?.setSliceY(y >= grid.maxY ? null : y);
+          // Update only the label text without rebuilding HUD so iPad slider drag stays uninterrupted!
+          const labelEl = this.hudRoot?.querySelector('#slice-label');
+          if (labelEl) {
+            labelEl.textContent = formatSliceLabel(y, grid.maxY);
+          }
+        },
+        onResetCamera: () => {
+          this.sound.play('ui_click');
+          this.activeScene?.resetCamera(grid.sizeX);
+        },
+        onToggleGoalCollapsed: () => {
+          this.goalCollapsed = !this.goalCollapsed;
+          this.refreshHud();
+        },
+        onCycleBiome: () => {
+          if (!this.sandboxGrid || !this.activeScene) return;
+          const idx = BIOMES.findIndex((b) => b.id === this.biome);
+          const next = BIOMES[(idx + 1) % BIOMES.length];
+          this.biome = next.id;
+          // Swap only y=0 baseplate in-place so player's house & mobs are never wiped!
+          swapSandboxBiomeBaseplate(this.sandboxGrid, next.id);
+          this.activeScene.syncGrid(this.sandboxGrid);
+          this.sound.play('ui_click');
+          this.showToast(`${next.icon} 已换上「${next.nameZh}」底板（你的房子完好保留！）`, 2000);
+          this.refreshHud();
+        },
+        onOpenSaveModal: () => {
+          this.sound.play('ui_click');
+          showSandboxSaveModal(this.root, this.saveData.sandboxSlots, {
+            onSaveSlot: (slotIdx) => {
+              if (!this.sandboxGrid || !this.activeScene) return;
+              const thumb = this.activeScene.captureThumbnailDataUrl(240);
+              this.saveData = this.storage.saveSandboxSlot(slotIdx, {
+                name: `我的方块小屋 ${slotIdx + 1}`,
+                biome: this.biome,
+                timeOfDay: this.timeOfDay,
+                voxels: this.sandboxGrid.serialize(),
+                mobs: this.activeScene.getMobController().toPlacedMobs(),
+                savedAt: Date.now(),
+                thumbnail: thumb,
+              });
+              this.sound.play('xp_ding');
+              if (this.storage.lastWritePersisted()) {
+                this.showToast(`💾 已保存到槽位 ${slotIdx + 1}！`);
+              } else {
+                this.showToast('⚠️ 浏览器存储空间不足或无痕模式，本次仅临时保存！', 3200);
+              }
+            },
+            onLoadSlot: (slotIdx) => {
+              const slot = this.saveData.sandboxSlots[slotIdx];
+              if (!slot) return;
+              this.cleanupActiveViews();
+              this.mode = 'sandbox';
+              this.biome = slot.biome;
+              this.sandboxGrid = VoxelGrid.deserialize(14, 14, slot.voxels, 12);
+              this.mountGameScene(this.sandboxGrid, slot.timeOfDay);
+              if (this.activeScene) {
+                const mc = this.activeScene.getMobController();
+                for (const m of slot.mobs) {
+                  const def = MOB_MAP[m.mobId];
+                  mc.addMob(m.mobId, m.x, def.flying ? Math.max(2, m.y) : m.y - 0.5, m.z, m.id);
+                }
+              }
+              this.sound.play('xp_ding');
+              this.showToast(`📂 已读取「${slot.name}」！`);
+              this.refreshHud();
+            },
+            onDeleteSlot: (slotIdx) => {
+              this.saveData = this.storage.deleteSandboxSlot(slotIdx);
+              this.sound.play('ui_click');
+              this.showToast(`🗑️ 已清空槽位 ${slotIdx + 1}`);
+            },
+          });
+        },
+        onTakePhoto: () => {
+          if (!this.activeScene) return;
+          this.sound.play('xp_ding');
+          const url = this.activeScene.capturePhotoDataUrl();
+          if (url) showPhotoModal(this.root, url);
+        },
+      },
+    );
+  }
+}

@@ -1,0 +1,200 @@
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export type BlockCategory = 'basic' | 'stone' | 'decor' | 'nature';
+
+export type BlockShape = 'cube' | 'torch' | 'flower' | 'door' | 'fence' | 'water' | 'bed';
+
+export type BlockSoundGroup = 'wood' | 'stone' | 'glass' | 'grass' | 'water';
+
+export type BlockId =
+  | 'grass'
+  | 'dirt'
+  | 'oak_log'
+  | 'oak_planks'
+  | 'birch_planks'
+  | 'cherry_planks'
+  | 'cobblestone'
+  | 'brick'
+  | 'quartz'
+  | 'snow'
+  | 'ice'
+  | 'obsidian'
+  | 'sandstone'
+  | 'mossy_stone'
+  | 'glass'
+  | 'pink_glass'
+  | 'blue_glass'
+  | 'oak_door'
+  | 'fence'
+  | 'bookshelf'
+  | 'bed'
+  | 'torch'
+  | 'redstone_lamp'
+  | 'glowstone'
+  | 'water'
+  | 'oak_leaves'
+  | 'cherry_leaves'
+  | 'flower';
+
+export interface BlockDef {
+  id: BlockId;
+  nameZh: string;
+  category: BlockCategory;
+  shape: BlockShape;
+  solid: boolean;
+  transparent: boolean;
+  lightRadius: number;
+  isGlass: boolean;
+  isColoredGlass: boolean;
+  isWater: boolean;
+  isFlower: boolean;
+  heightCells: 1 | 2;
+  soundGroup: BlockSoundGroup;
+  primaryColor: string;
+  secondaryColor: string;
+}
+
+export type MobFaction = 'heroes' | 'animals' | 'overworld_mobs' | 'nether_end';
+
+export type MobTemplate = 'humanoid' | 'quadruped' | 'tall_float' | 'boss';
+
+export type MobSoundType =
+  | 'cheer'
+  | 'cat'
+  | 'dog'
+  | 'sheep'
+  | 'pig'
+  | 'cow'
+  | 'chicken'
+  | 'creeper'
+  | 'enderman'
+  | 'zombie'
+  | 'skeleton'
+  | 'spider'
+  | 'slime'
+  | 'ghast'
+  | 'blaze'
+  | 'dragon'
+  | 'allay';
+
+export type MobId =
+  // heroes (6)
+  | 'steve'
+  | 'alex'
+  | 'villager'
+  | 'wandering_trader'
+  | 'iron_golem'
+  | 'snow_golem'
+  // animals (12)
+  | 'cat'
+  | 'wolf'
+  | 'sheep'
+  | 'pig'
+  | 'cow'
+  | 'chicken'
+  | 'fox'
+  | 'panda'
+  | 'bee'
+  | 'axolotl'
+  | 'rabbit'
+  | 'allay'
+  // overworld_mobs (10)
+  | 'creeper'
+  | 'enderman'
+  | 'zombie'
+  | 'skeleton'
+  | 'spider'
+  | 'slime'
+  | 'witch'
+  | 'drowned'
+  | 'phantom'
+  | 'warden'
+  // nether_end (8)
+  | 'piglin'
+  | 'zombified_piglin'
+  | 'blaze'
+  | 'ghast'
+  | 'magma_cube'
+  | 'wither_skeleton'
+  | 'wither'
+  | 'ender_dragon';
+
+export interface MobPalette {
+  body: string;
+  head: string;
+  accent: string;
+  limb: string;
+  eye: string;
+}
+
+export interface MobDef {
+  id: MobId;
+  nameZh: string;
+  nameEn: string;
+  faction: MobFaction;
+  template: MobTemplate;
+  heightBlocks: number;
+  flying: boolean;
+  fearsWater: boolean;
+  bioZh: string;
+  pokeTextZh: string;
+  soundType: MobSoundType;
+  palette: MobPalette;
+}
+
+export interface PlacedMob {
+  id: string;
+  mobId: MobId;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export type BiomeId = 'grass' | 'snow' | 'cherry' | 'island';
+
+export type TimeOfDay = 'day' | 'dusk' | 'night';
+
+export type ToolMode = 'place' | 'break' | 'mob';
+
+export type LevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+
+export interface ObjectiveResult {
+  id: string;
+  labelZh: string;
+  passed: boolean;
+  detailZh?: string;
+}
+
+export interface SerializedVoxel {
+  x: number;
+  y: number;
+  z: number;
+  blockId: BlockId;
+  fixed?: boolean;
+  doorHalf?: 'bottom' | 'top';
+  doorAxis?: 'x' | 'z';
+  doorOpen?: boolean;
+}
+
+export interface SandboxSlot {
+  name: string;
+  biome: BiomeId;
+  timeOfDay: TimeOfDay;
+  voxels: SerializedVoxel[];
+  mobs: PlacedMob[];
+  savedAt: number;
+  thumbnail?: string;
+}
+
+export interface SaveData {
+  version: 1;
+  completedLevels: LevelId[];
+  unlockedMobs: MobId[];
+  parentUnlockAll: boolean;
+  soundEnabled: boolean;
+  sandboxSlots: Array<SandboxSlot | null>;
+}
