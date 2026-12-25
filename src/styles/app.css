@@ -358,7 +358,32 @@ button:disabled {
   color: #d97706;
 }
 
-/* ==================== Encyclopedia (36 Mobs 3D Guidebook) ==================== */
+/* ==================== Encyclopedia (36 Mobs + 24 Items 3D Guidebook) ==================== */
+.dex-section-switch {
+  display: inline-flex;
+  background: rgba(15, 23, 42, 0.55);
+  padding: 4px;
+  border-radius: 16px;
+  gap: 6px;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+}
+
+.dex-switch-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.dex-switch-btn.active {
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+}
+
 .dex-collected-pill {
   background: rgba(250, 204, 21, 0.22);
   border: 1.5px solid rgba(250, 204, 21, 0.65);

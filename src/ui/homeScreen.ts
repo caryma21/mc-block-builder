@@ -55,9 +55,9 @@ export function renderHomeScreen(
 
         <button class="mode-card dex" id="btn-dex">
           <div class="mode-icon">📖</div>
-          <h2>经典角色大百科</h2>
-          <p>全 36 位经典角色 3D 旋转观赏 + 详细习性、建房秘籍、冷知识与语音朗读！</p>
-          <span class="mode-stat">全部开放阅读 · 已入住 ${effectiveUnlockedCount}/${MOB_ROSTER.length}</span>
+          <h2>我的世界大百科</h2>
+          <p>36 位经典角色 + 24 件武器工具与物品，全 3D 旋转观赏、合成秘籍、冷知识与语音朗读！</p>
+          <span class="mode-stat">角色 36 + 武器物品 24 · 全部开放</span>
         </button>
       </div>
 
