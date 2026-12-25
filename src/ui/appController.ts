@@ -34,6 +34,7 @@ import { SceneManager } from '../render/sceneManager';
 import { EncyclopediaView } from './encyclopedia';
 import {
   renderGameHud,
+  showLandmarkModal,
   showPhotoModal,
   showSandboxSaveModal,
   showTemplateModal,
@@ -43,7 +44,7 @@ import { renderHomeScreen } from './homeScreen';
 import { renderLevelSelect } from './levelSelect';
 import { formatSliceLabel, SessionGuard } from './uiUtils';
 
-const MAX_SANDBOX_MOBS = 30;
+const MAX_SANDBOX_MOBS = 50;
 
 export class AppController {
   private root: HTMLElement;
@@ -359,11 +360,11 @@ export class AppController {
     this.mountGameScene(this.sandboxGrid, 'day');
     if (!this.activeScene) return;
 
-    // Place Steve (Diamond Sword), Kirby (Warp Star), and Cat as welcome companions!
+    // Place Steve (Diamond Sword), Kirby (Warp Star), and Cat at center (50, 50) of the 100x100 world!
     const ctrl = this.activeScene.getMobController();
-    ctrl.addMob('steve', 10, 0.5, 13, undefined, false, 'diamond_sword');
-    ctrl.addMob('kirby', 12, 0.5, 13, undefined, false, 'warp_star');
-    ctrl.addMob('cat', 14, 0.5, 13);
+    ctrl.addMob('steve', 48, 0.5, 52, undefined, false, 'diamond_sword');
+    ctrl.addMob('kirby', 50, 0.5, 52, undefined, false, 'warp_star');
+    ctrl.addMob('cat', 52, 0.5, 52);
     this.refreshHud();
   }
 
@@ -612,6 +613,14 @@ export class AppController {
             this.startSandboxWithTemplate(tplId);
           });
         },
+        onOpenLandmarks: () => {
+          this.sound.play('ui_click');
+          showLandmarkModal(this.root, (lm) => {
+            this.sound.play('mob_enderman');
+            this.activeScene?.focusCameraAt(lm.x, lm.z, lm.radius);
+            this.showToast(`${lm.icon} 已飞到「${lm.nameZh}」！`, 2000);
+          });
+        },
         onOpenSaveModal: () => {
           this.sound.play('ui_click');
           showSandboxSaveModal(this.root, this.saveData.sandboxSlots, {
@@ -622,7 +631,7 @@ export class AppController {
                 name: `我的方块小屋 ${slotIdx + 1}`,
                 biome: this.biome,
                 timeOfDay: this.timeOfDay,
-                voxels: this.sandboxGrid.serialize(),
+                voxels: this.sandboxGrid.serializeUserVoxels(),
                 mobs: this.activeScene.getMobController().toPlacedMobs(),
                 savedAt: Date.now(),
                 thumbnail: thumb,
@@ -640,9 +649,12 @@ export class AppController {
               this.cleanupActiveViews();
               this.mode = 'sandbox';
               this.biome = slot.biome;
-              const maxCoord = slot.voxels.reduce((m, v) => Math.max(m, v.x, v.z), 13);
-              const gridSize = maxCoord >= 14 ? SANDBOX_WORLD_SIZE : 14;
-              this.sandboxGrid = VoxelGrid.deserialize(gridSize, gridSize, slot.voxels, SANDBOX_MAX_Y);
+              this.sandboxGrid = createSandboxBiomeGrid(slot.biome, SANDBOX_WORLD_SIZE, SANDBOX_MAX_Y);
+              // Clear starter trees so saved user voxels restore cleanly
+              for (const e of this.sandboxGrid.entries()) {
+                if (!e.fixed) this.sandboxGrid.clearInitial(e.x, e.y, e.z);
+              }
+              this.sandboxGrid.applySerializedVoxels(slot.voxels);
               this.mountGameScene(this.sandboxGrid, slot.timeOfDay);
               if (this.activeScene) {
                 const mc = this.activeScene.getMobController();

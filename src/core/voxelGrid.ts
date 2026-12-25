@@ -270,6 +270,40 @@ export class VoxelGrid {
     }));
   }
 
+  /** Compact serialization omitting fixed y=0 baseplate tiles (keeps 100x100 saves tiny for localStorage). */
+  serializeUserVoxels(): SerializedVoxel[] {
+    const out: SerializedVoxel[] = [];
+    for (const [k, cell] of this.cells.entries()) {
+      if (cell.fixed) continue;
+      const [xs, ys, zs] = k.split(',');
+      out.push({
+        x: Number(xs),
+        y: Number(ys),
+        z: Number(zs),
+        blockId: cell.blockId,
+        fixed: false,
+        doorHalf: cell.doorHalf,
+        doorAxis: cell.doorAxis,
+        doorOpen: cell.doorOpen,
+      });
+    }
+    return out;
+  }
+
+  applySerializedVoxels(data: SerializedVoxel[]): void {
+    for (const item of data) {
+      if (!this.inBounds(item.x, item.y, item.z)) continue;
+      if (item.y === 0 && item.fixed) continue;
+      this.cells.set(this.key(item.x, item.y, item.z), {
+        blockId: item.blockId,
+        fixed: item.fixed,
+        doorHalf: item.doorHalf,
+        doorAxis: item.doorAxis,
+        doorOpen: item.doorOpen,
+      });
+    }
+  }
+
   static deserialize(sizeX: number, sizeZ: number, data: SerializedVoxel[], maxY = 12): VoxelGrid {
     const grid = new VoxelGrid(sizeX, sizeZ, maxY);
     for (const item of data) {

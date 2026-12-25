@@ -6,23 +6,23 @@ import {
   getTemplateCompanions,
 } from '../src/render/houseTemplates';
 
-describe('Grand 24x24 Kirby Dream Land World (星之卡比梦幻王国大世界)', () => {
-  it('uses an expanded 24x24 sandbox world with maxY >= 16', () => {
-    expect(SANDBOX_WORLD_SIZE).toBe(24);
+describe('Grand 100x100 Kirby Dream Land World (星之卡比梦幻王国大世界)', () => {
+  it('uses an expanded 100x100 sandbox world with maxY >= 20', () => {
+    expect(SANDBOX_WORLD_SIZE).toBe(100);
     const grid = createSandboxBiomeGrid('cherry');
-    expect(grid.sizeX).toBe(24);
-    expect(grid.sizeZ).toBe(24);
-    expect(grid.maxY).toBeGreaterThanOrEqual(16);
+    expect(grid.sizeX).toBe(100);
+    expect(grid.sizeZ).toBe(100);
+    expect(grid.maxY).toBeGreaterThanOrEqual(20);
   });
 
-  it('builds a rich multi-zone 24x24 Kirby Dream Land kingdom with >300 editable blocks', () => {
+  it('builds a rich multi-zone 100x100 Kirby Dream Land kingdom with >500 editable blocks', () => {
     const kirby = HOUSE_TEMPLATES.find((t) => t.id === 'kirby_dreamland');
     expect(kirby).toBeDefined();
     expect(kirby?.nameZh).toContain('星之卡比');
 
-    const grid = createSandboxBiomeGrid('cherry', 24);
+    const grid = createSandboxBiomeGrid('cherry', 100);
     const placed = applyHouseTemplate(grid, 'kirby_dreamland');
-    expect(placed).toBeGreaterThan(300);
+    expect(placed).toBeGreaterThan(500);
 
     const blockIds = new Set(grid.entries().map((e) => e.blockId));
     expect(blockIds.has('cherry_planks')).toBe(true);
@@ -40,11 +40,10 @@ describe('Grand 24x24 Kirby Dream Land World (星之卡比梦幻王国大世界)
     expect(blockIds.has('crafting_table')).toBe(true);
     expect(blockIds.has('oak_door')).toBe(true);
 
-    // Check spread across the 24x24 world (west tree, east tower, south garden)
     const entries = grid.entries().filter((e) => e.y >= 1);
-    expect(entries.some((e) => e.x <= 4)).toBe(true);
-    expect(entries.some((e) => e.x >= 19)).toBe(true);
-    expect(entries.some((e) => e.z >= 18)).toBe(true);
+    expect(entries.some((e) => e.x <= 32)).toBe(true);
+    expect(entries.some((e) => e.x >= 68)).toBe(true);
+    expect(entries.some((e) => e.z >= 75)).toBe(true);
   });
 
   it('populates the Kirby Dream Land world with all 6 Kirby family stars + classic companions', () => {

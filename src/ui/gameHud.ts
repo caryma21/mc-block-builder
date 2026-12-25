@@ -17,7 +17,7 @@ import { getItemIconDataUrl } from '../items/itemTextures';
 import type { LevelDef } from '../levels/levelData';
 import { getBlockIconDataUrl } from '../render/blockTextures';
 import { HOUSE_TEMPLATES, type HouseTemplateId } from '../render/houseTemplates';
-import { BIOMES } from '../render/sceneHelpers';
+import { BIOMES, WORLD_LANDMARKS, type WorldLandmark } from '../render/sceneHelpers';
 import { escapeHtml, formatSliceLabel } from './uiUtils';
 
 export interface GameHudState {
@@ -66,6 +66,7 @@ export interface GameHudCallbacks {
   onToggleGoalCollapsed: () => void;
   onCycleBiome: () => void;
   onOpenTemplates: () => void;
+  onOpenLandmarks: () => void;
   onOpenSaveModal: () => void;
   onTakePhoto: () => void;
 }
@@ -226,6 +227,7 @@ export function renderGameHud(
             : `
               <button class="hud-btn" id="hud-biome">${biomeInfo.icon} ${biomeInfo.nameZh}</button>
               <button class="hud-btn" id="hud-templates">🏰 模板</button>
+              <button class="hud-btn" id="hud-landmarks">🗺️ 传送</button>
               <button class="hud-btn" id="hud-save">💾 存档</button>
               <button class="hud-btn" id="hud-photo">📷 拍照</button>
             `
@@ -292,6 +294,7 @@ export function renderGameHud(
   overlayRoot.querySelector('#hud-reset')?.addEventListener('click', cb.onResetLevel);
   overlayRoot.querySelector('#hud-biome')?.addEventListener('click', cb.onCycleBiome);
   overlayRoot.querySelector('#hud-templates')?.addEventListener('click', cb.onOpenTemplates);
+  overlayRoot.querySelector('#hud-landmarks')?.addEventListener('click', cb.onOpenLandmarks);
   overlayRoot.querySelector('#hud-save')?.addEventListener('click', cb.onOpenSaveModal);
   overlayRoot.querySelector('#hud-photo')?.addEventListener('click', cb.onTakePhoto);
   overlayRoot.querySelector('#hud-goal-toggle')?.addEventListener('click', cb.onToggleGoalCollapsed);
@@ -509,6 +512,48 @@ export function showTemplateModal(
   backdrop.querySelectorAll<HTMLButtonElement>('[data-tpl]').forEach((btn) => {
     btn.addEventListener('click', () => {
       onSelectTemplate(btn.dataset.tpl as HouseTemplateId);
+      backdrop.remove();
+    });
+  });
+  root.appendChild(backdrop);
+}
+
+export function showLandmarkModal(
+  root: HTMLElement,
+  onSelectLandmark: (lm: WorldLandmark) => void,
+): void {
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  const cards = WORLD_LANDMARKS.map(
+    (lm) => `
+      <button class="save-slot-card" data-lm="${lm.id}" style="text-align:left;cursor:pointer;background:#f8fafc;">
+        <div style="font-size:26px;line-height:1;">${lm.icon}</div>
+        <strong style="font-size:15px;">${lm.nameZh}</strong>
+        <div style="font-size:12px;color:#64748b;">坐标 (${lm.x}, ${lm.z})</div>
+      </button>
+    `,
+  ).join('');
+
+  backdrop.innerHTML = `
+    <div class="modal-card">
+      <h2>🗺️ 100×100 大世界快捷传送</h2>
+      <p style="margin:0;font-size:13px;color:#64748b;">
+        点击任意地标瞬间飞过去！也可以双指拖动平移或双指捏合缩小看全景。
+      </p>
+      <div class="slot-list">${cards}</div>
+      <div class="modal-actions">
+        <button class="icon-pill-btn" id="lm-close">关闭</button>
+      </div>
+    </div>
+  `;
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) backdrop.remove();
+  });
+  backdrop.querySelector('#lm-close')?.addEventListener('click', () => backdrop.remove());
+  backdrop.querySelectorAll<HTMLButtonElement>('[data-lm]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const lm = WORLD_LANDMARKS.find((item) => item.id === btn.dataset.lm);
+      if (lm) onSelectLandmark(lm);
       backdrop.remove();
     });
   });

@@ -1,5 +1,6 @@
 import type { BiomeId, BlockId, PlacedMob } from '../core/types';
 import type { VoxelGrid } from '../core/voxelGrid';
+import { applyKirbyContinentBaseplate } from './sceneHelpers';
 
 export type HouseTemplateId = 'kirby_dreamland' | 'cherry_cottage' | 'snow_fort' | 'island_pavilion';
 
@@ -15,8 +16,8 @@ export interface HouseTemplateDef {
 export const HOUSE_TEMPLATES: readonly HouseTemplateDef[] = [
   {
     id: 'kirby_dreamland',
-    nameZh: '⭐ 星之卡比梦幻王国（24×24 大世界）',
-    descZh: '卡比主城堡 + 风语樱花巨树 + 观星高塔 & 浮空传送之星 + 彩虹小河拱桥 + 6 位卡比全家族！',
+    nameZh: '⭐ 星之卡比梦幻大陆（100×100 开放世界）',
+    descZh: '卡比主城 + 风语樱花森林 + 星光观星塔 & 传送之星 + 跨河拱桥 + 北境冰雪堡 + 南岸阳光海滩 + 20 位全明星伙伴！',
     icon: '⭐',
     biome: 'cherry',
     featured: true,
@@ -24,7 +25,7 @@ export const HOUSE_TEMPLATES: readonly HouseTemplateDef[] = [
   {
     id: 'cherry_cottage',
     nameZh: '樱花公主小屋',
-    descZh: '粉木墙 + 彩玻璃 + 红床地毯与生日蛋糕，周围留有超大庭院可自由扩建！',
+    descZh: '位于 100×100 超大草地中央的粉红小屋，带红床地毯与生日蛋糕，四周随便扩建一整座城！',
     icon: '🌸',
     biome: 'cherry',
   },
@@ -47,40 +48,48 @@ export const HOUSE_TEMPLATES: readonly HouseTemplateDef[] = [
 export function getTemplateCompanions(templateId: HouseTemplateId): PlacedMob[] {
   if (templateId === 'kirby_dreamland') {
     return [
-      // All 6 Kirby family stars from Kirby-v1.1.mcaddon!
-      { id: 'k_main', mobId: 'kirby', x: 11, y: 1, z: 11, heldItem: 'copy_ability' },
-      { id: 'k_star', mobId: 'kirby_star', x: 19, y: 5, z: 10 },
-      { id: 'k_creeper', mobId: 'kirby_creeper', x: 6, y: 1, z: 18 },
-      { id: 'k_enderman', mobId: 'kirby_enderman', x: 18, y: 1, z: 11 },
-      { id: 'k_axolotl', mobId: 'kirby_axolotl', x: 16, y: 1, z: 18 },
-      { id: 'k_hyper', mobId: 'kirby_hypernova', x: 12, y: 3, z: 17, heldItem: 'warp_star' },
-      // Classic Minecraft friends joining Kirby's grand kingdom!
-      { id: 'k_alex', mobId: 'alex', x: 10, y: 1, z: 19, heldItem: 'enchanted_apple' },
-      { id: 'k_steve', mobId: 'steve', x: 13, y: 1, z: 19, heldItem: 'diamond_sword' },
-      { id: 'k_cat', mobId: 'cat', x: 9, y: 1, z: 11 },
-      { id: 'k_axo', mobId: 'axolotl', x: 19, y: 2, z: 19 },
-      { id: 'k_allay', mobId: 'allay', x: 11, y: 6, z: 6 },
-      { id: 'k_panda', mobId: 'panda', x: 4, y: 1, z: 11 },
+      // All 6 Kirby family stars!
+      { id: 'k_main', mobId: 'kirby', x: 50, y: 1, z: 51, heldItem: 'copy_ability' },
+      { id: 'k_star', mobId: 'kirby_star', x: 70, y: 7, z: 50 },
+      { id: 'k_creeper', mobId: 'kirby_creeper', x: 40, y: 1, z: 66 },
+      { id: 'k_enderman', mobId: 'kirby_enderman', x: 68, y: 1, z: 52 },
+      { id: 'k_axolotl', mobId: 'kirby_axolotl', x: 59, y: 2, z: 66 },
+      { id: 'k_hyper', mobId: 'kirby_hypernova', x: 51, y: 3, z: 62, heldItem: 'warp_star' },
+      // Classic Minecraft friends across all 7 zones of the 100x100 continent!
+      { id: 'k_alex', mobId: 'alex', x: 48, y: 1, z: 67, heldItem: 'enchanted_apple' },
+      { id: 'k_steve', mobId: 'steve', x: 52, y: 1, z: 67, heldItem: 'diamond_sword' },
+      { id: 'k_cat', mobId: 'cat', x: 48, y: 1, z: 51 },
+      { id: 'k_wolf', mobId: 'wolf', x: 53, y: 1, z: 51 },
+      { id: 'k_villager', mobId: 'villager', x: 49, y: 1, z: 69 },
+      { id: 'k_golem', mobId: 'iron_golem', x: 46, y: 1, z: 71 },
+      { id: 'k_panda', mobId: 'panda', x: 28, y: 1, z: 48 },
+      { id: 'k_fox', mobId: 'fox', x: 26, y: 1, z: 45 },
+      { id: 'k_bee', mobId: 'bee', x: 30, y: 4, z: 44 },
+      { id: 'k_allay', mobId: 'allay', x: 50, y: 7, z: 45 },
+      { id: 'k_snow', mobId: 'snow_golem', x: 50, y: 1, z: 18 },
+      { id: 'k_axo', mobId: 'axolotl', x: 50, y: 2, z: 85 },
+      { id: 'k_creeper_real', mobId: 'creeper', x: 36, y: 1, z: 72 },
+      { id: 'k_dragon', mobId: 'ender_dragon', x: 50, y: 14, z: 34 },
     ];
   }
   if (templateId === 'snow_fort') {
     return [
-      { id: 'snow_g1', mobId: 'snow_golem', x: 11, y: 1, z: 16 },
-      { id: 'snow_fox', mobId: 'fox', x: 13, y: 1, z: 16 },
-      { id: 'snow_kirby', mobId: 'kirby', x: 9, y: 1, z: 16 },
+      { id: 'snow_g1', mobId: 'snow_golem', x: 50, y: 1, z: 56 },
+      { id: 'snow_fox', mobId: 'fox', x: 52, y: 1, z: 56 },
+      { id: 'snow_kirby', mobId: 'kirby', x: 48, y: 1, z: 56 },
     ];
   }
   if (templateId === 'island_pavilion') {
     return [
-      { id: 'isl_steve', mobId: 'steve', x: 11, y: 1, z: 15, heldItem: 'fishing_rod' },
-      { id: 'isl_axo', mobId: 'axolotl', x: 7, y: 1, z: 15 },
-      { id: 'isl_kirby', mobId: 'kirby_axolotl', x: 13, y: 1, z: 15 },
+      { id: 'isl_steve', mobId: 'steve', x: 50, y: 1, z: 55, heldItem: 'fishing_rod' },
+      { id: 'isl_axo', mobId: 'axolotl', x: 46, y: 1, z: 55 },
+      { id: 'isl_kirby', mobId: 'kirby_axolotl', x: 52, y: 1, z: 55 },
     ];
   }
   return [
-    { id: 'ch_alex', mobId: 'alex', x: 11, y: 1, z: 15, heldItem: 'diamond_sword' },
-    { id: 'ch_cat', mobId: 'cat', x: 13, y: 1, z: 15 },
-    { id: 'ch_kirby', mobId: 'kirby', x: 9, y: 1, z: 15 },
+    { id: 'ch_alex', mobId: 'alex', x: 50, y: 1, z: 55, heldItem: 'diamond_sword' },
+    { id: 'ch_cat', mobId: 'cat', x: 52, y: 1, z: 55 },
+    { id: 'ch_kirby', mobId: 'kirby', x: 48, y: 1, z: 55 },
   ];
 }
 
@@ -92,58 +101,74 @@ function placeMany(grid: VoxelGrid, blocks: Array<[number, number, number, Block
   return placed;
 }
 
-function buildGrandKirbyKingdomBlocks(): Array<[number, number, number, BlockId]> {
+function addTree(
+  b: Array<[number, number, number, BlockId]>,
+  tx: number,
+  tz: number,
+  trunkH: number,
+  leaves: BlockId,
+): void {
+  for (let y = 1; y <= trunkH; y++) {
+    b.push([tx, y, tz, 'oak_log']);
+  }
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      b.push([tx + dx, trunkH + 1, tz + dz, leaves]);
+    }
+  }
+  b.push([tx, trunkH + 2, tz, leaves]);
+}
+
+function buildKirbyContinentBlocks(): Array<[number, number, number, BlockId]> {
   const b: Array<[number, number, number, BlockId]> = [];
 
   // =========================================================================
-  // ZONE 1: Center-North Giant Kirby Pink Dome Castle (x=8..15, z=3..9)
+  // ZONE 1: Central Giant Kirby Pink Dome Castle (x=46..54, z=41..48)
   // =========================================================================
-  // Kirby's iconic big red shoes at front left & right
   for (const [sx, sz] of [
-    [8, 8],
-    [9, 8],
-    [8, 9],
-    [9, 9],
-    [14, 8],
-    [15, 8],
-    [14, 9],
-    [15, 9],
+    [46, 48],
+    [47, 48],
+    [46, 49],
+    [47, 49],
+    [53, 48],
+    [54, 48],
+    [53, 49],
+    [54, 49],
   ]) {
     b.push([sx, 1, sz, 'brick']);
   }
 
-  // Round pink Kirby castle walls (x=9..14, z=3..8, y=1..5)
   for (let y = 1; y <= 5; y++) {
-    for (let x = 9; x <= 14; x++) {
-      for (let z = 3; z <= 8; z++) {
-        const isEdge = x === 9 || x === 14 || z === 3 || z === 8;
+    for (let x = 47; x <= 53; x++) {
+      for (let z = 42; z <= 48; z++) {
+        const isEdge = x === 47 || x === 53 || z === 42 || z === 48;
         if (!isEdge) continue;
 
-        if (z === 8) {
-          if (y === 1 && (x === 11 || x === 12)) {
+        if (z === 48) {
+          if (y === 1 && (x === 50 || x === 51)) {
             b.push([x, 1, z, 'oak_door']);
             continue;
           }
-          if (y === 2 && (x === 11 || x === 12)) continue;
+          if (y === 2 && (x === 50 || x === 51)) continue;
           if (y === 4) {
-            if (x === 9 || x === 14) {
-              b.push([x, y, z, 'pink_glass']); // Rosy cheeks
+            if (x === 47 || x === 53) {
+              b.push([x, y, z, 'pink_glass']); // Rosy Kirby cheeks
               continue;
             }
-            if (x === 10 || x === 13) {
-              b.push([x, y, z, 'blue_glass']); // Sparkling blue eyes
+            if (x === 48 || x === 52) {
+              b.push([x, y, z, 'blue_glass']); // Blue eyes
               continue;
             }
-            if (x === 11 || x === 12) {
-              b.push([x, y, z, 'brick']); // Happy smile
+            if (x === 49 || x === 50 || x === 51) {
+              b.push([x, y, z, x === 50 ? 'brick' : 'cherry_planks']);
               continue;
             }
           }
-          if (y === 5 && (x === 10 || x === 13)) {
-            b.push([x, y, z, 'obsidian']); // Deep eye center
+          if (y === 5 && (x === 48 || x === 52)) {
+            b.push([x, y, z, 'obsidian']);
             continue;
           }
-          if (y === 2 && (x === 10 || x === 13)) {
+          if (y === 2 && (x === 48 || x === 52)) {
             b.push([x, y, z, 'pink_glass']);
             continue;
           }
@@ -151,9 +176,9 @@ function buildGrandKirbyKingdomBlocks(): Array<[number, number, number, BlockId]
           continue;
         }
 
-        if (y === 2 && (x === 9 || x === 14) && (z === 5 || z === 6)) {
+        if (y === 2 && (x === 47 || x === 53) && (z === 44 || z === 46)) {
           b.push([x, y, z, 'pink_glass']);
-        } else if (y === 2 && z === 3 && (x === 11 || x === 12)) {
+        } else if (y === 2 && z === 42 && (x === 49 || x === 51)) {
           b.push([x, y, z, 'blue_glass']);
         } else {
           b.push([x, y, z, y === 5 ? 'cherry_leaves' : 'cherry_planks']);
@@ -162,203 +187,253 @@ function buildGrandKirbyKingdomBlocks(): Array<[number, number, number, BlockId]
     }
   }
 
-  // White eye sparkles + rounded dome roof (y=6..8) + golden star crown
-  b.push([10, 6, 8, 'quartz'], [13, 6, 8, 'quartz'], [11, 6, 8, 'cherry_planks'], [12, 6, 8, 'cherry_planks']);
-  for (let x = 9; x <= 14; x++) {
-    for (let z = 3; z <= 7; z++) {
-      if ((x === 9 || x === 14) && (z === 3 || z === 7)) continue;
+  // White eye highlights + pink dome roof (y=6..8) + golden crown
+  b.push([48, 6, 48, 'quartz'], [52, 6, 48, 'quartz'], [49, 6, 48, 'cherry_planks'], [50, 6, 48, 'cherry_planks'], [51, 6, 48, 'cherry_planks']);
+  for (let x = 47; x <= 53; x++) {
+    for (let z = 42; z <= 47; z++) {
+      if ((x === 47 || x === 53) && (z === 42 || z === 47)) continue;
       b.push([x, 6, z, 'cherry_planks']);
     }
   }
-  for (let x = 10; x <= 13; x++) {
-    for (let z = 4; z <= 7; z++) {
+  for (let x = 48; x <= 52; x++) {
+    for (let z = 43; z <= 47; z++) {
       b.push([x, 7, z, 'cherry_leaves']);
     }
   }
-  b.push([11, 8, 5, 'glowstone'], [12, 8, 5, 'glowstone'], [11, 8, 6, 'glowstone'], [12, 8, 6, 'glowstone']);
-  b.push([11, 9, 5, 'redstone_lamp'], [12, 9, 6, 'redstone_lamp']);
-
-  // Waving Kirby arms on left & right!
-  b.push(
-    [8, 3, 5, 'cherry_planks'],
-    [7, 3, 5, 'cherry_planks'],
-    [7, 4, 5, 'cherry_planks'],
-    [7, 4, 6, 'cherry_planks'],
-    [15, 3, 5, 'cherry_planks'],
-    [16, 3, 5, 'cherry_planks'],
-    [16, 4, 5, 'cherry_planks'],
-    [16, 4, 6, 'cherry_planks'],
-  );
-
-  // Full cozy furnished castle interior!
-  b.push([10, 1, 4, 'bed'], [11, 1, 4, 'bookshelf'], [12, 1, 4, 'bookshelf'], [13, 1, 4, 'enchanting_table']);
-  b.push([10, 1, 5, 'crafting_table'], [10, 1, 6, 'furnace'], [13, 1, 5, 'chest'], [13, 1, 6, 'chest']);
-  b.push([11, 1, 6, 'cake'], [12, 1, 6, 'cake']);
-  b.push(
-    [11, 1, 5, 'pink_carpet'],
-    [12, 1, 5, 'pink_carpet'],
-    [10, 1, 7, 'pink_carpet'],
-    [11, 1, 7, 'pink_carpet'],
-    [12, 1, 7, 'pink_carpet'],
-    [13, 1, 7, 'pink_carpet'],
-  );
-  b.push([10, 2, 4, 'lantern'], [13, 2, 4, 'lantern'], [10, 3, 7, 'lantern'], [13, 3, 7, 'lantern']);
-
-  // =========================================================================
-  // ZONE 2: West Whispy Cherry Giant Tree & Picnic Lawn (x=2..6, z=4..10)
-  // =========================================================================
-  for (let y = 1; y <= 6; y++) {
-    b.push([3, y, 6, 'oak_log'], [4, y, 6, 'oak_log'], [3, y, 7, 'oak_log'], [4, y, 7, 'oak_log']);
-  }
-  // Giant lush cherry blossom canopy (y=6..8)
-  for (let x = 1; x <= 6; x++) {
-    for (let z = 4; z <= 9; z++) {
-      const corner = (x === 1 || x === 6) && (z === 4 || z === 9);
-      if (!corner) b.push([x, 6, z, 'cherry_leaves']);
+  for (let x = 49; x <= 51; x++) {
+    for (let z = 44; z <= 46; z++) {
+      b.push([x, 8, z, 'glowstone']);
     }
   }
-  for (let x = 2; x <= 5; x++) {
-    for (let z = 5; z <= 8; z++) {
-      b.push([x, 7, z, 'cherry_leaves']);
-    }
+  b.push([50, 9, 45, 'redstone_lamp'], [50, 10, 45, 'glowstone']);
+
+  // Waving Kirby arms!
+  b.push(
+    [46, 3, 45, 'cherry_planks'],
+    [45, 3, 45, 'cherry_planks'],
+    [45, 4, 45, 'cherry_planks'],
+    [45, 4, 46, 'cherry_planks'],
+    [54, 3, 45, 'cherry_planks'],
+    [55, 3, 45, 'cherry_planks'],
+    [55, 4, 45, 'cherry_planks'],
+    [55, 4, 46, 'cherry_planks'],
+  );
+
+  // Fully furnished Kirby interior!
+  b.push([48, 1, 43, 'bed'], [49, 1, 43, 'bookshelf'], [50, 1, 43, 'bookshelf'], [51, 1, 43, 'bookshelf'], [52, 1, 43, 'enchanting_table']);
+  b.push([48, 1, 44, 'crafting_table'], [48, 1, 45, 'furnace'], [52, 1, 44, 'chest'], [52, 1, 45, 'chest']);
+  b.push([49, 1, 45, 'cake'], [50, 1, 45, 'cake'], [51, 1, 45, 'cake']);
+  for (let x = 48; x <= 52; x++) {
+    b.push([x, 1, 46, 'pink_carpet'], [x, 1, 47, 'pink_carpet']);
   }
-  b.push([3, 8, 6, 'cherry_leaves'], [4, 8, 6, 'cherry_leaves'], [3, 8, 7, 'cherry_leaves'], [4, 8, 7, 'cherry_leaves']);
-  // Hanging tree lanterns & picnic spot under the blossoms
-  b.push([2, 5, 8, 'lantern'], [5, 5, 8, 'lantern']);
-  b.push([3, 1, 9, 'pink_carpet'], [4, 1, 9, 'pink_carpet'], [5, 1, 9, 'cake'], [2, 1, 9, 'flower'], [5, 1, 10, 'flower']);
+  b.push([48, 2, 43, 'lantern'], [52, 2, 43, 'lantern'], [48, 3, 47, 'lantern'], [52, 3, 47, 'lantern']);
 
   // =========================================================================
-  // ZONE 3: East Starlight Observatory Tower & Giant Floating Warp Star (x=18..22, z=3..11)
+  // ZONE 2: West Whispy Cherry Giant Tree & Enchanted Forest (x=14..34, z=36..54)
   // =========================================================================
   for (let y = 1; y <= 8; y++) {
-    for (let x = 19; x <= 21; x++) {
-      for (let z = 4; z <= 6; z++) {
-        const isEdge = x === 19 || x === 21 || z === 4 || z === 6;
+    b.push([27, y, 44, 'oak_log'], [28, y, 44, 'oak_log'], [27, y, 45, 'oak_log'], [28, y, 45, 'oak_log']);
+  }
+  for (let x = 24; x <= 31; x++) {
+    for (let z = 41; z <= 48; z++) {
+      if ((x === 24 || x === 31) && (z === 41 || z === 48)) continue;
+      b.push([x, 8, z, 'cherry_leaves']);
+    }
+  }
+  for (let x = 25; x <= 30; x++) {
+    for (let z = 42; z <= 47; z++) {
+      b.push([x, 9, z, 'cherry_leaves']);
+    }
+  }
+  for (let x = 26; x <= 29; x++) {
+    for (let z = 43; z <= 46; z++) {
+      b.push([x, 10, z, 'cherry_leaves']);
+    }
+  }
+  b.push([25, 7, 47, 'lantern'], [30, 7, 47, 'lantern'], [27, 1, 48, 'cake'], [28, 1, 48, 'pink_carpet'], [26, 1, 48, 'flower']);
+
+  // Surrounding enchanted forest trees
+  const forestCoords: Array<[number, number, BlockId]> = [
+    [16, 38, 'cherry_leaves'],
+    [20, 46, 'cherry_leaves'],
+    [18, 52, 'oak_leaves'],
+    [24, 34, 'cherry_leaves'],
+    [33, 38, 'cherry_leaves'],
+    [34, 49, 'oak_leaves'],
+    [14, 44, 'cherry_leaves'],
+    [22, 53, 'cherry_leaves'],
+  ];
+  for (const [fx, fz, lf] of forestCoords) {
+    addTree(b, fx, fz, 3, lf);
+  }
+
+  // =========================================================================
+  // ZONE 3: East Starlight Observatory Tower (13 tall!) & Giant Floating Warp Star
+  // =========================================================================
+  for (let y = 1; y <= 11; y++) {
+    for (let x = 70; x <= 73; x++) {
+      for (let z = 43; z <= 46; z++) {
+        const isEdge = x === 70 || x === 73 || z === 43 || z === 46;
         if (!isEdge) continue;
-        if (y === 1 && x === 20 && z === 6) {
+        if (y === 1 && x === 71 && z === 46) {
           b.push([x, 1, z, 'oak_door']);
           continue;
         }
-        if (y === 2 && x === 20 && z === 6) continue;
-        const isWindow = (y === 4 || y === 6) && (x === 20 || z === 5);
-        b.push([x, y, z, isWindow ? 'blue_glass' : y % 2 === 0 ? 'quartz' : 'cherry_planks']);
+        if (y === 2 && x === 71 && z === 46) continue;
+        const win = (y === 4 || y === 7 || y === 10) && (x === 71 || x === 72 || z === 44 || z === 45);
+        b.push([x, y, z, win ? 'blue_glass' : y % 2 === 0 ? 'quartz' : 'cherry_planks']);
       }
     }
   }
-  // Observatory crown & spire
-  for (let x = 18; x <= 22; x++) {
-    for (let z = 3; z <= 7; z++) {
-      if (x === 18 || x === 22 || z === 3 || z === 7) {
-        b.push([x, 9, z, (x + z) % 2 === 0 ? 'quartz' : 'pink_glass']);
-      } else {
-        b.push([x, 9, z, 'quartz']);
-      }
+  for (let x = 69; x <= 74; x++) {
+    for (let z = 42; z <= 47; z++) {
+      b.push([x, 12, z, x === 69 || x === 74 || z === 42 || z === 47 ? 'pink_glass' : 'quartz']);
     }
   }
-  b.push([20, 10, 5, 'glowstone'], [20, 11, 5, 'lantern']);
-  b.push([20, 1, 5, 'enchanting_table']);
+  b.push([71, 13, 44, 'glowstone'], [72, 13, 45, 'glowstone'], [71, 14, 44, 'lantern'], [71, 1, 44, 'enchanting_table']);
 
-  // Giant Floating Golden Warp Star (⭐ 传送之星) hovering at (19, 3..5, 10)!
+  // Giant Floating Golden Warp Star (⭐ 传送之星) hovering at (70, 5, 50)
   b.push(
-    [19, 4, 10, 'redstone_lamp'],
-    [19, 5, 10, 'glowstone'],
-    [19, 3, 10, 'glowstone'],
-    [18, 4, 10, 'glowstone'],
-    [20, 4, 10, 'glowstone'],
-    [19, 4, 9, 'glowstone'],
-    [19, 4, 11, 'glowstone'],
-    [17, 4, 10, 'glowstone'],
-    [21, 4, 10, 'glowstone'],
+    [70, 5, 50, 'redstone_lamp'],
+    [70, 6, 50, 'glowstone'],
+    [70, 7, 50, 'glowstone'],
+    [70, 4, 50, 'glowstone'],
+    [70, 3, 50, 'glowstone'],
+    [69, 5, 50, 'glowstone'],
+    [68, 5, 50, 'glowstone'],
+    [71, 5, 50, 'glowstone'],
+    [72, 5, 50, 'glowstone'],
+    [70, 5, 49, 'glowstone'],
+    [70, 5, 51, 'glowstone'],
   );
 
   // =========================================================================
-  // ZONE 4: Dreamy Crystal River (z=14) & Grand Central Arched Bridge (x=10..13)
+  // ZONE 4: Grand Central Arched Bridge over the Crystal River (z=56..60)
   // =========================================================================
-  for (let x = 1; x <= 22; x++) {
-    b.push([x, 1, 13, x >= 10 && x <= 13 ? 'birch_planks' : 'quartz']);
-    b.push([x, 1, 15, x >= 10 && x <= 13 ? 'birch_planks' : 'quartz']);
-    if (x < 10 || x > 13) {
-      b.push([x, 1, 14, 'water']);
-    } else {
-      // Water flows cleanly under the arched bridge at y=1!
-      b.push([x, 1, 14, 'water']);
-      b.push([x, 2, 14, 'cherry_planks']);
-      b.push([x, 2, 13, 'birch_planks']);
-      b.push([x, 2, 15, 'birch_planks']);
+  for (let x = 48; x <= 52; x++) {
+    b.push([x, 1, 56, 'birch_planks'], [x, 1, 60, 'birch_planks']);
+    b.push([x, 2, 57, 'cherry_planks'], [x, 2, 58, 'cherry_planks'], [x, 2, 59, 'cherry_planks']);
+  }
+  for (let z = 57; z <= 59; z++) {
+    b.push([48, 3, z, 'fence'], [52, 3, z, 'fence']);
+  }
+  b.push([48, 4, 58, 'lantern'], [52, 4, 58, 'lantern']);
+
+  // Secondary West & East bridges so the whole 100x100 continent connects!
+  for (const bx of [27, 71]) {
+    for (let dx = 0; dx <= 1; dx++) {
+      b.push([bx + dx, 1, 56, 'oak_planks'], [bx + dx, 1, 60, 'oak_planks']);
+      b.push([bx + dx, 2, 57, 'oak_planks'], [bx + dx, 2, 58, 'oak_planks'], [bx + dx, 2, 59, 'oak_planks']);
     }
+    b.push([bx, 3, 58, 'lantern']);
   }
-  // Bridge approach steps & railings + bridge lanterns
-  for (let x = 10; x <= 13; x++) {
-    b.push([x, 1, 12, 'birch_planks'], [x, 1, 16, 'birch_planks']);
-  }
-  b.push(
-    [10, 3, 13, 'fence'],
-    [10, 3, 14, 'fence'],
-    [10, 3, 15, 'fence'],
-    [13, 3, 13, 'fence'],
-    [13, 3, 14, 'fence'],
-    [13, 3, 15, 'fence'],
-    [10, 4, 14, 'lantern'],
-    [13, 4, 14, 'lantern'],
-  );
 
   // =========================================================================
-  // ZONE 5: South Welcome Arch, Candy Sweet Pavilion & Axolotl Pool (z=17..22)
+  // ZONE 5: South Royal Boulevard, Welcome Arch, Cake Gazebo & Axolotl Pool
   // =========================================================================
-  // Pink carpet grand promenade from gate to castle
-  for (let z = 9; z <= 11; z++) {
-    b.push([11, 1, z, 'pink_carpet'], [12, 1, z, 'pink_carpet']);
+  for (let z = 50; z <= 55; z++) {
+    b.push([50, 1, z, 'pink_carpet'], [51, 1, z, 'pink_carpet']);
   }
-  for (let z = 17; z <= 22; z++) {
-    b.push([11, 1, z, 'pink_carpet'], [12, 1, z, 'pink_carpet']);
+  for (let z = 61; z <= 73; z++) {
+    b.push([50, 1, z, 'pink_carpet'], [51, 1, z, 'pink_carpet']);
   }
 
-  // Grand Welcome Cherry Arch at z=21 (x=9..14)
-  for (let y = 1; y <= 4; y++) {
-    b.push([9, y, 21, 'quartz'], [14, y, 21, 'quartz']);
+  // Grand Welcome Cherry Arch at z=70 (x=47..54)
+  for (let y = 1; y <= 5; y++) {
+    b.push([47, y, 70, 'quartz'], [54, y, 70, 'quartz']);
   }
-  for (let x = 9; x <= 14; x++) {
-    b.push([x, 5, 21, x === 11 || x === 12 ? 'glowstone' : 'cherry_planks']);
+  for (let x = 47; x <= 54; x++) {
+    b.push([x, 6, 70, x === 50 || x === 51 ? 'glowstone' : 'cherry_planks']);
   }
-  b.push([9, 5, 22, 'lantern'], [14, 5, 22, 'lantern']);
+  b.push([47, 6, 71, 'lantern'], [54, 6, 71, 'lantern']);
 
-  // Southwest Candy Cake Gazebo (x=3..6, z=18..21)
+  // Southwest Candy Cake Gazebo (x=38..42, z=64..68)
   for (const [gx, gz] of [
-    [3, 18],
-    [6, 18],
-    [3, 21],
-    [6, 21],
+    [38, 64],
+    [42, 64],
+    [38, 68],
+    [42, 68],
   ]) {
     b.push([gx, 1, gz, 'birch_planks'], [gx, 2, gz, 'pink_glass'], [gx, 3, gz, 'birch_planks']);
   }
-  for (let x = 3; x <= 6; x++) {
-    for (let z = 18; z <= 21; z++) {
+  for (let x = 38; x <= 42; x++) {
+    for (let z = 64; z <= 68; z++) {
       b.push([x, 4, z, (x + z) % 2 === 0 ? 'cherry_leaves' : 'cherry_planks']);
     }
   }
-  b.push([4, 1, 19, 'cake'], [5, 1, 19, 'cake'], [4, 1, 20, 'lantern'], [5, 1, 20, 'chest']);
+  b.push([40, 1, 66, 'cake'], [39, 1, 66, 'lantern'], [41, 1, 66, 'chest']);
 
-  // Southeast Crystal Axolotl Garden Pool (x=17..21, z=17..21)
-  for (let x = 17; x <= 21; x++) {
-    for (let z = 17; z <= 21; z++) {
-      const edge = x === 17 || x === 21 || z === 17 || z === 21;
+  // Southeast Crystal Axolotl Pool (x=57..61, z=64..68)
+  for (let x = 57; x <= 61; x++) {
+    for (let z = 64; z <= 68; z++) {
+      const edge = x === 57 || x === 61 || z === 64 || z === 68;
       b.push([x, 1, z, edge ? 'quartz' : 'water']);
     }
   }
-  b.push([17, 2, 17, 'lantern'], [21, 2, 17, 'lantern'], [17, 2, 21, 'flower'], [21, 2, 21, 'flower']);
+  b.push([57, 2, 64, 'lantern'], [61, 2, 64, 'lantern'], [57, 2, 68, 'flower'], [61, 2, 68, 'flower']);
 
-  // Scattered flower garden accents across the kingdom
+  // =========================================================================
+  // ZONE 6: Northern Snow Kingdom Ice Castle Outpost (x=46..54, z=11..18)
+  // =========================================================================
+  for (const [cx, cz] of [
+    [46, 11],
+    [54, 11],
+    [46, 18],
+    [54, 18],
+  ]) {
+    for (let y = 1; y <= 6; y++) {
+      b.push([cx, y, cz, y <= 2 ? 'snow' : y <= 5 ? 'ice' : 'quartz']);
+    }
+    b.push([cx, 7, cz, 'lantern']);
+  }
+  for (let x = 47; x <= 53; x++) {
+    b.push([x, 1, 11, 'snow'], [x, 2, 11, 'blue_glass'], [x, 3, 11, 'quartz']);
+    if (x < 49 || x > 51) {
+      b.push([x, 1, 18, 'snow'], [x, 2, 18, 'blue_glass'], [x, 3, 18, 'quartz']);
+    } else {
+      b.push([x, 3, 18, 'quartz']);
+    }
+  }
+  for (let z = 12; z <= 17; z++) {
+    b.push([46, 1, z, 'snow'], [46, 2, z, 'ice'], [46, 3, z, 'snow']);
+    b.push([54, 1, z, 'snow'], [54, 2, z, 'ice'], [54, 3, z, 'snow']);
+  }
+  b.push([50, 1, 14, 'enchanting_table'], [49, 1, 13, 'chest'], [51, 1, 13, 'bookshelf']);
+
+  // =========================================================================
+  // ZONE 7: Southern Sunny Beach Pier & Ocean Pavilion (x=47..53, z=81..92)
+  // =========================================================================
+  for (let z = 82; z <= 92; z++) {
+    b.push([49, 1, z, 'birch_planks'], [50, 1, z, 'birch_planks'], [51, 1, z, 'birch_planks']);
+  }
+  // Ocean pavilion at the end of the pier (z=88..92)
+  for (const [px, pz] of [
+    [48, 88],
+    [52, 88],
+    [48, 92],
+    [52, 92],
+  ]) {
+    b.push([px, 1, pz, 'oak_log'], [px, 2, pz, 'oak_log'], [px, 3, pz, 'oak_log']);
+  }
+  for (let x = 48; x <= 52; x++) {
+    for (let z = 88; z <= 92; z++) {
+      b.push([x, 4, z, (x + z) % 2 === 0 ? 'birch_planks' : 'oak_planks']);
+    }
+  }
+  b.push([50, 2, 90, 'cake'], [49, 2, 89, 'lantern'], [51, 2, 89, 'lantern']);
+
+  // Flowers scattered around central meadows
   for (const [fx, fz] of [
-    [8, 11],
-    [15, 11],
-    [7, 17],
-    [8, 19],
-    [15, 17],
-    [15, 19],
-    [10, 20],
-    [13, 20],
-    [2, 17],
-    [22, 16],
+    [45, 52],
+    [55, 52],
+    [47, 63],
+    [53, 63],
+    [45, 72],
+    [55, 72],
+    [35, 62],
+    [65, 62],
+    [44, 82],
+    [56, 82],
   ]) {
     b.push([fx, 1, fz, 'flower']);
   }
@@ -368,11 +443,12 @@ function buildGrandKirbyKingdomBlocks(): Array<[number, number, number, BlockId]
 
 export function applyHouseTemplate(grid: VoxelGrid, templateId: HouseTemplateId): number {
   if (templateId === 'kirby_dreamland') {
-    return placeMany(grid, buildGrandKirbyKingdomBlocks());
+    applyKirbyContinentBaseplate(grid);
+    return placeMany(grid, buildKirbyContinentBlocks());
   }
 
-  // Center starter houses nicely on 24x24 (or 14x14) grids
-  const off = grid.sizeX >= 20 ? 5 : 0;
+  // Center starter houses nicely on 100x100, 24x24, or 14x14 grids
+  const off = grid.sizeX >= 60 ? 44 : grid.sizeX >= 20 ? 5 : 0;
   const blocks: Array<[number, number, number, BlockId]> = [];
 
   if (templateId === 'cherry_cottage') {

@@ -36,7 +36,7 @@ export function renderHomeScreen(
       <div class="home-hero">
         <div class="home-mascots">${mascots}</div>
         <h1 class="home-title">我的世界：方块小镇设计师</h1>
-        <p class="home-subtitle">24×24 梦幻大世界！搭积木、盖城堡、玩转苦力怕/末影人与星之卡比家族！</p>
+        <p class="home-subtitle">100×100 开放大世界！搭积木、盖城堡、玩转苦力怕/末影人与星之卡比家族！</p>
       </div>
 
       <div class="home-cards">
@@ -50,7 +50,7 @@ export function renderHomeScreen(
         <button class="mode-card sandbox" id="btn-sandbox">
           <div class="mode-icon">🧱</div>
           <h2>自由搭积木家园</h2>
-          <p>24×24 超大底板 + 35 种积木家居 + 全 42 位角色与武器装备 + 屋顶透视！</p>
+          <p>100×100 超大世界 + 35 种积木家居 + 全 42 位角色与武器装备 + 地标传送！</p>
           <span class="mode-stat">支持 6 个作品存档 + 拍照</span>
         </button>
 
@@ -66,8 +66,8 @@ export function renderHomeScreen(
         <button class="kirby-banner-btn" id="btn-kirby-showcase">
           <span class="kirby-star">⭐</span>
           <div style="text-align:left;">
-            <strong>参观大世界样例：星之卡比梦幻王国（24×24）</strong>
-            <div>卡比主城堡 + 风语樱花巨树 + 观星塔 & 浮空传送之星 + 彩虹小河拱桥 + 6 位卡比全家族！</div>
+            <strong>参观开放世界：星之卡比梦幻大陆（100×100）</strong>
+            <div>卡比主城 + 风语樱花林 + 观星高塔 & 传送之星 + 跨河拱桥 + 北境冰雪堡 + 南岸海滩 + 20 位伙伴！</div>
           </div>
           <span class="kirby-go">去看看 ➡️</span>
         </button>
