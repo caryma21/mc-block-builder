@@ -1,0 +1,504 @@
+import * as THREE from 'three';
+import type { MobDef, MobId } from '../core/types';
+import { MOB_MAP } from './roster';
+import { getMobFaceTexture } from './mobTextures';
+
+export interface MobRig {
+  root: THREE.Group;
+  head?: THREE.Object3D;
+  limbs: THREE.Object3D[];
+  wings?: THREE.Object3D[];
+  orbitals?: THREE.Object3D[];
+  mobId: MobId;
+  heightBlocks: number;
+}
+
+function makeSolidMat(color: string, opts?: { transparent?: boolean; opacity?: number; emissive?: string }): THREE.MeshLambertMaterial {
+  return new THREE.MeshLambertMaterial({
+    color,
+    transparent: opts?.transparent ?? false,
+    opacity: opts?.opacity ?? 1,
+    emissive: opts?.emissive ? new THREE.Color(opts.emissive) : new THREE.Color(0x000000),
+    emissiveIntensity: opts?.emissive ? 0.45 : 0,
+  });
+}
+
+function makeHeadMesh(
+  w: number,
+  h: number,
+  d: number,
+  mob: MobDef,
+  headless: boolean,
+): THREE.Mesh {
+  const baseMat = makeSolidMat(mob.palette.head);
+  const faceTex = headless ? null : getMobFaceTexture(mob.id);
+  const frontMat = faceTex
+    ? new THREE.MeshLambertMaterial({
+        map: faceTex,
+        emissive:
+          mob.id === 'enderman' || mob.id === 'warden' || mob.id === 'ender_dragon'
+            ? new THREE.Color(mob.palette.eye)
+            : new THREE.Color(0x000000),
+        emissiveIntensity:
+          mob.id === 'enderman' || mob.id === 'warden' || mob.id === 'ender_dragon' ? 0.15 : 0,
+      })
+    : baseMat;
+  // BoxGeometry material order: +x, -x, +y, -y, +z (front), -z
+  const mats = [baseMat, baseMat, baseMat, baseMat, frontMat, baseMat];
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function makeBox(w: number, h: number, d: number, color: string, opts?: { transparent?: boolean; opacity?: number; emissive?: string }): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), makeSolidMat(color, opts));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function buildHumanoid(mob: MobDef, headless: boolean): MobRig {
+  const root = new THREE.Group();
+  const limbs: THREE.Object3D[] = [];
+  const scale = mob.heightBlocks / 2;
+
+  const isBulky = mob.id === 'iron_golem' || mob.id === 'warden';
+  const isThin = mob.id === 'skeleton' || mob.id === 'wither_skeleton';
+  const bodyW = isBulky ? 0.78 : isThin ? 0.42 : 0.5;
+  const bodyH = 0.72 * scale;
+  const bodyD = isBulky ? 0.46 : 0.28;
+  const legH = 0.72 * scale;
+  const legW = isBulky ? 0.24 : isThin ? 0.12 : 0.2;
+  const headSize = isBulky ? 0.52 : 0.48;
+
+  // Legs
+  const leftLeg = makeBox(legW, legH, legW, mob.palette.limb);
+  leftLeg.position.set(-bodyW * 0.27, legH / 2, 0);
+  const rightLeg = makeBox(legW, legH, legW, mob.palette.limb);
+  rightLeg.position.set(bodyW * 0.27, legH / 2, 0);
+  root.add(leftLeg, rightLeg);
+  limbs.push(leftLeg, rightLeg);
+
+  // Body
+  const body = makeBox(bodyW, bodyH, bodyD, mob.palette.body);
+  body.position.set(0, legH + bodyH / 2, 0);
+  root.add(body);
+
+  // Warden glowing sculk chest
+  if (mob.id === 'warden') {
+    const heart = makeBox(0.36, 0.34, 0.06, mob.palette.accent, { emissive: mob.palette.accent });
+    heart.position.set(0, legH + bodyH * 0.55, bodyD / 2 + 0.02);
+    root.add(heart);
+  }
+
+  // Arms
+  const armW = isBulky ? 0.22 : isThin ? 0.11 : 0.18;
+  const armH = isBulky ? 0.95 * scale : 0.68 * scale;
+  const leftArm = makeBox(armW, armH, armW, mob.palette.body);
+  const rightArm = makeBox(armW, armH, armW, mob.palette.body);
+  const armY = legH + bodyH - armH / 2;
+  if (mob.id === 'zombie' || mob.id === 'drowned') {
+    leftArm.rotation.x = -Math.PI / 2.2;
+    rightArm.rotation.x = -Math.PI / 2.2;
+    leftArm.position.set(-(bodyW / 2 + armW / 2), legH + bodyH - 0.14, 0.26);
+    rightArm.position.set(bodyW / 2 + armW / 2, legH + bodyH - 0.14, 0.26);
+  } else {
+    leftArm.position.set(-(bodyW / 2 + armW / 2), armY, 0);
+    rightArm.position.set(bodyW / 2 + armW / 2, armY, 0);
+  }
+  root.add(leftArm, rightArm);
+  limbs.push(leftArm, rightArm);
+
+  // Head
+  const head = makeHeadMesh(headSize, headSize, headSize, mob, headless);
+  head.position.set(0, legH + bodyH + headSize / 2, 0);
+  root.add(head);
+
+  // Iconic accessories
+  if (mob.id === 'villager' || mob.id === 'wandering_trader' || mob.id === 'witch') {
+    const nose = makeBox(0.12, 0.2, 0.12, mob.palette.head);
+    nose.position.set(0, -0.06, headSize / 2 + 0.05);
+    head.add(nose);
+  }
+  if (mob.id === 'witch') {
+    const brim = makeBox(0.68, 0.08, 0.68, mob.palette.accent);
+    brim.position.set(0, headSize / 2 + 0.03, 0);
+    const cone = makeBox(0.38, 0.36, 0.38, mob.palette.accent);
+    cone.position.set(0, headSize / 2 + 0.24, -0.04);
+    head.add(brim, cone);
+  }
+  if (mob.id === 'warden') {
+    const hornL = makeBox(0.14, 0.32, 0.08, mob.palette.accent, { emissive: mob.palette.accent });
+    hornL.position.set(-headSize * 0.56, 0.16, 0);
+    const hornR = makeBox(0.14, 0.32, 0.08, mob.palette.accent, { emissive: mob.palette.accent });
+    hornR.position.set(headSize * 0.56, 0.16, 0);
+    head.add(hornL, hornR);
+  }
+  if (mob.id === 'piglin' || mob.id === 'zombified_piglin') {
+    const earL = makeBox(0.08, 0.22, 0.14, mob.palette.head);
+    earL.position.set(-headSize / 2 - 0.04, 0.06, 0);
+    earL.rotation.z = 0.25;
+    const earR = makeBox(0.08, 0.22, 0.14, mob.palette.head);
+    earR.position.set(headSize / 2 + 0.04, 0.06, 0);
+    earR.rotation.z = -0.25;
+    head.add(earL, earR);
+  }
+  if (mob.id === 'snow_golem') {
+    const torsoLow = makeBox(0.66, 0.56, 0.66, mob.palette.body);
+    torsoLow.position.set(0, 0.28, 0);
+    root.add(torsoLow);
+  }
+
+  return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+}
+
+function buildQuadruped(mob: MobDef, headless: boolean): MobRig {
+  const root = new THREE.Group();
+  const limbs: THREE.Object3D[] = [];
+
+  // Special case: Creeper (tall green stalk + 4 stubby feet + iconic head!)
+  if (mob.id === 'creeper') {
+    const footH = 0.42;
+    const footCoords: Array<[number, number]> = [
+      [-0.16, 0.22],
+      [0.16, 0.22],
+      [-0.16, -0.22],
+      [0.16, -0.22],
+    ];
+    for (const [fx, fz] of footCoords) {
+      const foot = makeBox(0.24, footH, 0.24, mob.palette.limb);
+      foot.position.set(fx, footH / 2, fz);
+      root.add(foot);
+      limbs.push(foot);
+    }
+    const body = makeBox(0.5, 0.96, 0.34, mob.palette.body);
+    body.position.set(0, footH + 0.48, 0);
+    root.add(body);
+
+    const head = makeHeadMesh(0.56, 0.56, 0.56, mob, headless);
+    head.position.set(0, footH + 0.96 + 0.28, 0);
+    root.add(head);
+    return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+  }
+
+  // Special case: Spider (low flat body + 8 angled legs)
+  if (mob.id === 'spider') {
+    const abdomen = makeBox(0.68, 0.42, 0.72, mob.palette.body);
+    abdomen.position.set(0, 0.38, -0.22);
+    const head = makeHeadMesh(0.46, 0.38, 0.46, mob, headless);
+    head.position.set(0, 0.36, 0.34);
+    root.add(abdomen, head);
+    for (let side of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const leg = makeBox(0.64, 0.09, 0.09, mob.palette.limb);
+        leg.position.set(side * 0.48, 0.22, -0.28 + i * 0.2);
+        leg.rotation.z = side * -0.42;
+        root.add(leg);
+        limbs.push(leg);
+      }
+    }
+    return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+  }
+
+  // Special case: Chicken (tiny white body + beak + wattle + 2 yellow legs)
+  if (mob.id === 'chicken') {
+    const legL = makeBox(0.08, 0.24, 0.08, mob.palette.limb);
+    legL.position.set(-0.1, 0.12, 0);
+    const legR = makeBox(0.08, 0.24, 0.08, mob.palette.limb);
+    legR.position.set(0.1, 0.12, 0);
+    const body = makeBox(0.38, 0.34, 0.46, mob.palette.body);
+    body.position.set(0, 0.4, 0);
+    const head = makeHeadMesh(0.28, 0.32, 0.26, mob, headless);
+    head.position.set(0, 0.64, 0.22);
+    const beak = makeBox(0.16, 0.08, 0.14, mob.palette.limb);
+    beak.position.set(0, -0.02, 0.18);
+    const wattle = makeBox(0.08, 0.08, 0.06, mob.palette.accent);
+    wattle.position.set(0, -0.1, 0.15);
+    head.add(beak, wattle);
+    root.add(legL, legR, body, head);
+    limbs.push(legL, legR);
+    return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+  }
+
+  // Standard cute quadruped (cat, wolf, sheep, pig, cow, fox, panda, axolotl, rabbit)
+  const isSmall = mob.heightBlocks < 0.85;
+  const legH = isSmall ? 0.22 : 0.42;
+  const legW = isSmall ? 0.11 : 0.18;
+  const bodyW = isSmall ? 0.34 : 0.56;
+  const bodyH = isSmall ? 0.28 : 0.48;
+  const bodyD = isSmall ? 0.62 : 0.84;
+  const headW = isSmall ? 0.32 : 0.46;
+  const headH = isSmall ? 0.28 : 0.44;
+
+  const legOffsets: Array<[number, number]> = [
+    [-bodyW * 0.35, bodyD * 0.35],
+    [bodyW * 0.35, bodyD * 0.35],
+    [-bodyW * 0.35, -bodyD * 0.35],
+    [bodyW * 0.35, -bodyD * 0.35],
+  ];
+  for (const [lx, lz] of legOffsets) {
+    const leg = makeBox(legW, legH, legW, mob.palette.limb);
+    leg.position.set(lx, legH / 2, lz);
+    root.add(leg);
+    limbs.push(leg);
+  }
+
+  const body = makeBox(bodyW, bodyH, bodyD, mob.palette.body);
+  body.position.set(0, legH + bodyH / 2, 0);
+  root.add(body);
+
+  const head = makeHeadMesh(headW, headH, headW * 0.9, mob, headless);
+  head.position.set(0, legH + bodyH * 0.78, bodyD / 2 + headW * 0.34);
+  root.add(head);
+
+  // Ears, tails, gills
+  if (mob.id === 'cat' || mob.id === 'fox' || mob.id === 'wolf') {
+    const earL = makeBox(0.08, 0.12, 0.08, mob.palette.head);
+    earL.position.set(-headW * 0.32, headH / 2 + 0.05, 0);
+    const earR = makeBox(0.08, 0.12, 0.08, mob.palette.head);
+    earR.position.set(headW * 0.32, headH / 2 + 0.05, 0);
+    head.add(earL, earR);
+
+    const tail = makeBox(0.11, 0.11, 0.42, mob.id === 'fox' ? mob.palette.accent : mob.palette.body);
+    tail.position.set(0, legH + bodyH * 0.72, -bodyD / 2 - 0.18);
+    tail.rotation.x = 0.45;
+    root.add(tail);
+    limbs.push(tail);
+  }
+  if (mob.id === 'rabbit') {
+    const earL = makeBox(0.08, 0.28, 0.06, mob.palette.head);
+    earL.position.set(-0.08, headH / 2 + 0.13, -0.02);
+    const earR = makeBox(0.08, 0.28, 0.06, mob.palette.head);
+    earR.position.set(0.08, headH / 2 + 0.13, -0.02);
+    head.add(earL, earR);
+  }
+  if (mob.id === 'axolotl') {
+    // 6 iconic pink external gills!
+    for (const side of [-1, 1]) {
+      for (const gy of [-0.08, 0.02, 0.1]) {
+        const gill = makeBox(0.14, 0.06, 0.04, mob.palette.accent);
+        gill.position.set(side * (headW / 2 + 0.06), gy, -0.02);
+        head.add(gill);
+      }
+    }
+    const tail = makeBox(0.08, 0.18, 0.48, mob.palette.accent);
+    tail.position.set(0, legH + bodyH * 0.5, -bodyD / 2 - 0.22);
+    root.add(tail);
+  }
+  if (mob.id === 'panda') {
+    const earL = makeBox(0.12, 0.12, 0.08, mob.palette.accent);
+    earL.position.set(-headW * 0.38, headH / 2 + 0.04, 0);
+    const earR = makeBox(0.12, 0.12, 0.08, mob.palette.accent);
+    earR.position.set(headW * 0.38, headH / 2 + 0.04, 0);
+    head.add(earL, earR);
+  }
+
+  return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+}
+
+function buildTallOrFloat(mob: MobDef, headless: boolean): MobRig {
+  const root = new THREE.Group();
+  const limbs: THREE.Object3D[] = [];
+  const wings: THREE.Object3D[] = [];
+  const orbitals: THREE.Object3D[] = [];
+
+  if (mob.id === 'enderman') {
+    // Iconic 3-block tall slender Enderman holding a cute grass block!
+    const legH = 1.5;
+    const legL = makeBox(0.14, legH, 0.14, mob.palette.limb);
+    legL.position.set(-0.14, legH / 2, 0);
+    const legR = makeBox(0.14, legH, 0.14, mob.palette.limb);
+    legR.position.set(0.14, legH / 2, 0);
+    const body = makeBox(0.46, 0.85, 0.24, mob.palette.body);
+    body.position.set(0, legH + 0.425, 0);
+    const head = makeHeadMesh(0.5, 0.5, 0.5, mob, headless);
+    head.position.set(0, legH + 0.85 + 0.25, 0); // total height = 2.85 blocks!
+
+    const armL = makeBox(0.12, 1.35, 0.12, mob.palette.limb);
+    armL.position.set(-0.3, legH + 0.55, 0.24);
+    armL.rotation.x = -0.5;
+    const armR = makeBox(0.12, 1.35, 0.12, mob.palette.limb);
+    armR.position.set(0.3, legH + 0.55, 0.24);
+    armR.rotation.x = -0.5;
+
+    // Cute held grass cube in hands
+    const heldGrass = makeBox(0.36, 0.36, 0.36, '#5ea832');
+    heldGrass.position.set(0, legH + 0.28, 0.52);
+
+    root.add(legL, legR, body, head, armL, armR, heldGrass);
+    limbs.push(legL, legR, armL, armR);
+    return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+  }
+
+  if (mob.id === 'slime' || mob.id === 'magma_cube') {
+    const outer = makeBox(
+      0.92,
+      0.92,
+      0.92,
+      mob.palette.body,
+      mob.id === 'slime' ? { transparent: true, opacity: 0.72 } : undefined,
+    );
+    outer.position.set(0, 0.46, 0);
+    const core = makeHeadMesh(0.68, 0.68, 0.68, mob, headless);
+    core.position.set(0, 0.46, 0.04);
+    root.add(outer, core);
+    return { root, head: core, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+  }
+
+  if (mob.id === 'bee') {
+    const body = makeHeadMesh(0.48, 0.44, 0.66, mob, headless);
+    body.position.set(0, 0.75, 0);
+    // Dark bee stripes
+    const stripe = makeBox(0.5, 0.46, 0.14, mob.palette.accent);
+    stripe.position.set(0, 0, -0.08);
+    body.add(stripe);
+
+    const wingL = makeBox(0.46, 0.04, 0.28, mob.palette.limb, { transparent: true, opacity: 0.75 });
+    wingL.position.set(-0.34, 0.98, 0);
+    const wingR = makeBox(0.46, 0.04, 0.28, mob.palette.limb, { transparent: true, opacity: 0.75 });
+    wingR.position.set(0.34, 0.98, 0);
+    root.add(body, wingL, wingR);
+    wings.push(wingL, wingR);
+    return { root, head: body, limbs, wings, mobId: mob.id, heightBlocks: mob.heightBlocks };
+  }
+
+  if (mob.id === 'allay' || mob.id === 'phantom') {
+    const isPhantom = mob.id === 'phantom';
+    const body = makeBox(isPhantom ? 0.42 : 0.34, isPhantom ? 0.22 : 0.42, isPhantom ? 0.76 : 0.24, mob.palette.body, {
+      emissive: mob.id === 'allay' ? mob.palette.body : undefined,
+    });
+    body.position.set(0, 0.95, 0);
+    const head = makeHeadMesh(isPhantom ? 0.38 : 0.36, isPhantom ? 0.24 : 0.36, 0.36, mob, headless);
+    head.position.set(0, isPhantom ? 0.96 : 1.32, isPhantom ? 0.46 : 0);
+
+    const wingW = isPhantom ? 0.78 : 0.42;
+    const wingL = makeBox(wingW, 0.06, isPhantom ? 0.48 : 0.24, mob.palette.accent, { transparent: true, opacity: 0.85 });
+    wingL.position.set(-(wingW / 2 + 0.14), 1.05, 0);
+    const wingR = makeBox(wingW, 0.06, isPhantom ? 0.48 : 0.24, mob.palette.accent, { transparent: true, opacity: 0.85 });
+    wingR.position.set(wingW / 2 + 0.14, 1.05, 0);
+    root.add(body, head, wingL, wingR);
+    wings.push(wingL, wingR);
+    return { root, head, limbs, wings, mobId: mob.id, heightBlocks: mob.heightBlocks };
+  }
+
+  if (mob.id === 'blaze') {
+    const head = makeHeadMesh(0.5, 0.5, 0.5, mob, headless);
+    head.position.set(0, 1.4, 0);
+    const core = makeBox(0.24, 0.8, 0.24, mob.palette.body, { emissive: mob.palette.accent });
+    core.position.set(0, 0.85, 0);
+    root.add(head, core);
+
+    for (let i = 0; i < 6; i++) {
+      const rod = makeBox(0.1, 0.52, 0.1, mob.palette.limb, { emissive: mob.palette.body });
+      const ang = (i / 6) * Math.PI * 2;
+      rod.position.set(Math.cos(ang) * 0.45, 0.75 + (i % 2) * 0.28, Math.sin(ang) * 0.45);
+      root.add(rod);
+      orbitals.push(rod);
+    }
+    return { root, head, limbs, orbitals, mobId: mob.id, heightBlocks: mob.heightBlocks };
+  }
+
+  // Ghast
+  const head = makeHeadMesh(1.35, 1.35, 1.35, mob, headless);
+  head.position.set(0, 1.55, 0);
+  root.add(head);
+  for (let gx = -1; gx <= 1; gx++) {
+    for (let gz = -1; gz <= 1; gz++) {
+      const tentacle = makeBox(0.14, 0.68, 0.14, mob.palette.limb);
+      tentacle.position.set(gx * 0.36, 0.58, gz * 0.36);
+      root.add(tentacle);
+      limbs.push(tentacle);
+    }
+  }
+  return { root, head, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+}
+
+function buildBoss(mob: MobDef, headless: boolean): MobRig {
+  const root = new THREE.Group();
+  const limbs: THREE.Object3D[] = [];
+  const wings: THREE.Object3D[] = [];
+
+  if (mob.id === 'wither') {
+    const spine = makeBox(0.28, 1.1, 0.24, mob.palette.body);
+    spine.position.set(0, 1.05, 0);
+    const bar = makeBox(1.25, 0.22, 0.24, mob.palette.body);
+    bar.position.set(0, 1.52, 0);
+    const headMid = makeHeadMesh(0.48, 0.48, 0.48, mob, headless);
+    headMid.position.set(0, 1.88, 0.05);
+    const headL = makeHeadMesh(0.38, 0.38, 0.38, mob, headless);
+    headL.position.set(-0.56, 1.72, 0.05);
+    const headR = makeHeadMesh(0.38, 0.38, 0.38, mob, headless);
+    headR.position.set(0.56, 1.72, 0.05);
+    root.add(spine, bar, headMid, headL, headR);
+    return { root, head: headMid, limbs, mobId: mob.id, heightBlocks: mob.heightBlocks };
+  }
+
+  // Ender Dragon! Majestic dark voxel dragon with horns, snout, wings, segmented tail
+  const body = makeBox(0.86, 0.68, 1.45, mob.palette.body);
+  body.position.set(0, 1.45, 0);
+  const neck = makeBox(0.42, 0.42, 0.6, mob.palette.body);
+  neck.position.set(0, 1.68, 0.92);
+  const head = makeHeadMesh(0.58, 0.52, 0.64, mob, headless);
+  head.position.set(0, 1.78, 1.42);
+  const snout = makeBox(0.44, 0.28, 0.42, mob.palette.head);
+  snout.position.set(0, -0.06, 0.42);
+  const hornL = makeBox(0.1, 0.26, 0.14, mob.palette.limb);
+  hornL.position.set(-0.2, 0.32, -0.1);
+  const hornR = makeBox(0.1, 0.26, 0.14, mob.palette.limb);
+  hornR.position.set(0.2, 0.32, -0.1);
+  head.add(snout, hornL, hornR);
+
+  // Dorsal spine ridges
+  for (let i = 0; i < 4; i++) {
+    const spike = makeBox(0.12, 0.22, 0.18, mob.palette.accent, { emissive: mob.palette.accent });
+    spike.position.set(0, 1.88, -0.45 + i * 0.32);
+    root.add(spike);
+  }
+
+  // Articulated Wings
+  const wingL = new THREE.Group();
+  wingL.position.set(-0.42, 1.68, 0.1);
+  const wingLMesh = makeBox(1.55, 0.08, 0.95, mob.palette.limb);
+  wingLMesh.position.set(-0.78, 0, -0.1);
+  wingL.add(wingLMesh);
+
+  const wingR = new THREE.Group();
+  wingR.position.set(0.42, 1.68, 0.1);
+  const wingRMesh = makeBox(1.55, 0.08, 0.95, mob.palette.limb);
+  wingRMesh.position.set(0.78, 0, -0.1);
+  wingR.add(wingRMesh);
+  wings.push(wingL, wingR);
+
+  // Tail segments
+  for (let i = 0; i < 4; i++) {
+    const seg = makeBox(0.32 - i * 0.05, 0.28 - i * 0.04, 0.4, mob.palette.body);
+    seg.position.set(0, 1.4 - i * 0.05, -0.88 - i * 0.38);
+    root.add(seg);
+    limbs.push(seg);
+  }
+
+  root.add(body, neck, head, wingL, wingR);
+  return { root, head, limbs, wings, mobId: mob.id, heightBlocks: mob.heightBlocks };
+}
+
+export function buildMobRig(mobId: MobId, headless = false): MobRig {
+  const mob = MOB_MAP[mobId];
+  let rig: MobRig;
+  switch (mob.template) {
+    case 'humanoid':
+      rig = buildHumanoid(mob, headless);
+      break;
+    case 'quadruped':
+      rig = buildQuadruped(mob, headless);
+      break;
+    case 'tall_float':
+      rig = buildTallOrFloat(mob, headless);
+      break;
+    case 'boss':
+      rig = buildBoss(mob, headless);
+      break;
+  }
+  rig.root.userData.mobId = mobId;
+  return rig;
+}
