@@ -5,6 +5,7 @@ import type { SaveData } from '../core/types';
 export interface HomeScreenCallbacks {
   onOpenLevels: () => void;
   onOpenSandbox: () => void;
+  onOpenKirbyShowcase: () => void;
   onOpenEncyclopedia: () => void;
   onToggleSound: (enabled: boolean) => void;
   onToggleParentUnlock: (enabled: boolean) => void;
@@ -61,12 +62,24 @@ export function renderHomeScreen(
         </button>
       </div>
 
-      <div class="home-footer">提示：在 iPad Safari 点分享 →「添加到主屏幕」可全屏游玩</div>
+      <div class="home-showcase-row">
+        <button class="kirby-banner-btn" id="btn-kirby-showcase">
+          <span class="kirby-star">⭐</span>
+          <div style="text-align:left;">
+            <strong>参观成品样例：星之卡比梦幻家园</strong>
+            <div>巨型卡比笑脸粉红小屋 + 浮空传送之星 + 满屋蛋糕与 6 位萌宠，一键进场自由改造！</div>
+          </div>
+          <span class="kirby-go">去看看 ➡️</span>
+        </button>
+      </div>
+
+      <div class="home-footer">提示：在 iPad Safari 点分享 →「添加到主屏幕」可离线全屏游玩</div>
     </div>
   `;
 
   container.querySelector('#btn-puzzle')?.addEventListener('click', callbacks.onOpenLevels);
   container.querySelector('#btn-sandbox')?.addEventListener('click', callbacks.onOpenSandbox);
+  container.querySelector('#btn-kirby-showcase')?.addEventListener('click', callbacks.onOpenKirbyShowcase);
   container.querySelector('#btn-dex')?.addEventListener('click', callbacks.onOpenEncyclopedia);
   container.querySelector('#btn-settings')?.addEventListener('click', () => {
     openSettingsModal(container, saveData, callbacks);

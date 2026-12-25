@@ -37,8 +37,8 @@ describe('Polish & Delight Upgrade (furniture, ecology, templates, slice & UX)',
     }
   });
 
-  it('provides 3 starter house templates that place editable blocks without altering y=0 baseplate', () => {
-    expect(HOUSE_TEMPLATES).toHaveLength(3);
+  it('provides 4 starter house templates that place editable blocks without altering y=0 baseplate', () => {
+    expect(HOUSE_TEMPLATES).toHaveLength(4);
     for (const tpl of HOUSE_TEMPLATES) {
       const grid = createSandboxBiomeGrid(tpl.biome, 14);
       const placed = applyHouseTemplate(grid, tpl.id);

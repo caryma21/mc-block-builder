@@ -17,7 +17,12 @@ import { ITEM_GUIDE_MAP, type ItemId } from '../items/itemGuide';
 import { getLevelById } from '../levels/levelData';
 import { LevelRunner } from '../levels/levelRunner';
 import { SoundEngine, soundForBlockPlace } from '../render/audio';
-import { applyHouseTemplate, HOUSE_TEMPLATES } from '../render/houseTemplates';
+import {
+  applyHouseTemplate,
+  getTemplateCompanions,
+  HOUSE_TEMPLATES,
+  type HouseTemplateId,
+} from '../render/houseTemplates';
 import { BIOMES, createSandboxBiomeGrid, swapSandboxBiomeBaseplate } from '../render/sceneHelpers';
 import { SceneManager } from '../render/sceneManager';
 import { EncyclopediaView } from './encyclopedia';
@@ -131,6 +136,10 @@ export class AppController {
       onOpenSandbox: () => {
         this.sound.play('ui_click');
         this.startSandbox('grass');
+      },
+      onOpenKirbyShowcase: () => {
+        this.sound.play('victory');
+        this.startSandboxWithTemplate('kirby_dreamland');
       },
       onOpenEncyclopedia: () => {
         this.sound.play('ui_click');
@@ -347,6 +356,34 @@ export class AppController {
     this.refreshHud();
   }
 
+  startSandboxWithTemplate(templateId: HouseTemplateId): void {
+    const tpl = HOUSE_TEMPLATES.find((t) => t.id === templateId);
+    if (!tpl) return;
+    this.cleanupActiveViews();
+    this.mode = 'sandbox';
+    this.biome = tpl.biome;
+    this.sandboxGrid = createSandboxBiomeGrid(tpl.biome, 14);
+    applyHouseTemplate(this.sandboxGrid, templateId);
+    this.selectedCategory = 'home';
+    this.selectedBlock = 'cake';
+    this.selectedMob = 'axolotl';
+    this.selectedMobFaction = 'animals';
+    this.selectedWeapon = 'enchanted_apple';
+
+    this.mountGameScene(this.sandboxGrid, 'day');
+    if (!this.activeScene) return;
+
+    const ctrl = this.activeScene.getMobController();
+    for (const m of getTemplateCompanions(templateId)) {
+      const def = MOB_MAP[m.mobId];
+      const yPos = def.flying ? Math.max(2.2, m.y) : m.y - 0.5;
+      ctrl.addMob(m.mobId, m.x, yPos, m.z, m.id, false, m.heldItem);
+    }
+    this.activeScene.spawnFireworks();
+    this.showToast(`${tpl.icon} 欢迎来到「${tpl.nameZh}」！点「🏠 屋顶透视」可看屋里的大蛋糕和家具哦！`, 3400);
+    this.refreshHud();
+  }
+
   private async handleVerifyLevel(): Promise<void> {
     if (this.verifying || !this.runner || !this.activeScene) return;
     this.verifying = true;
@@ -560,16 +597,8 @@ export class AppController {
         onOpenTemplates: () => {
           this.sound.play('ui_click');
           showTemplateModal(this.root, (tplId) => {
-            const tpl = HOUSE_TEMPLATES.find((t) => t.id === tplId);
-            if (!tpl) return;
-            this.biome = tpl.biome;
-            this.sandboxGrid = createSandboxBiomeGrid(tpl.biome, 14);
-            applyHouseTemplate(this.sandboxGrid, tplId);
-            this.activeScene?.syncGrid(this.sandboxGrid);
-            this.activeScene?.spawnFireworks();
             this.sound.play('victory');
-            this.showToast(`${tpl.icon} 「${tpl.nameZh}」搭好啦！快进屋自由装扮吧！`, 2800);
-            this.refreshHud();
+            this.startSandboxWithTemplate(tplId);
           });
         },
         onOpenSaveModal: () => {

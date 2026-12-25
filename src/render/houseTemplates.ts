@@ -1,7 +1,7 @@
-import type { BiomeId, BlockId } from '../core/types';
+import type { BiomeId, BlockId, PlacedMob } from '../core/types';
 import type { VoxelGrid } from '../core/voxelGrid';
 
-export type HouseTemplateId = 'cherry_cottage' | 'snow_fort' | 'island_pavilion';
+export type HouseTemplateId = 'kirby_dreamland' | 'cherry_cottage' | 'snow_fort' | 'island_pavilion';
 
 export interface HouseTemplateDef {
   id: HouseTemplateId;
@@ -9,9 +9,18 @@ export interface HouseTemplateDef {
   descZh: string;
   icon: string;
   biome: BiomeId;
+  featured?: boolean;
 }
 
 export const HOUSE_TEMPLATES: readonly HouseTemplateDef[] = [
+  {
+    id: 'kirby_dreamland',
+    nameZh: '⭐ 星之卡比梦幻家园（精选样例）',
+    descZh: '巨型粉红卡比笑脸圆顶小屋 + 浮空金色传送之星 + 满屋蛋糕与魔法家居 + 6 位萌宠伙伴！',
+    icon: '⭐',
+    biome: 'cherry',
+    featured: true,
+  },
   {
     id: 'cherry_cottage',
     nameZh: '樱花公主小屋',
@@ -35,6 +44,35 @@ export const HOUSE_TEMPLATES: readonly HouseTemplateDef[] = [
   },
 ] as const;
 
+export function getTemplateCompanions(templateId: HouseTemplateId): PlacedMob[] {
+  if (templateId === 'kirby_dreamland') {
+    return [
+      { id: 'kirby_alex', mobId: 'alex', x: 6, y: 1, z: 11, heldItem: 'enchanted_apple' },
+      { id: 'kirby_axo', mobId: 'axolotl', x: 2, y: 1, z: 9 },
+      { id: 'kirby_cat', mobId: 'cat', x: 5, y: 1, z: 11 },
+      { id: 'kirby_allay', mobId: 'allay', x: 11, y: 4, z: 11 },
+      { id: 'kirby_bee', mobId: 'bee', x: 3, y: 3, z: 7 },
+      { id: 'kirby_panda', mobId: 'panda', x: 9, y: 1, z: 11 },
+    ];
+  }
+  if (templateId === 'snow_fort') {
+    return [
+      { id: 'snow_g1', mobId: 'snow_golem', x: 6, y: 1, z: 11 },
+      { id: 'snow_fox', mobId: 'fox', x: 8, y: 1, z: 11 },
+    ];
+  }
+  if (templateId === 'island_pavilion') {
+    return [
+      { id: 'isl_steve', mobId: 'steve', x: 6, y: 1, z: 10, heldItem: 'fishing_rod' },
+      { id: 'isl_axo', mobId: 'axolotl', x: 2, y: 1, z: 10 },
+    ];
+  }
+  return [
+    { id: 'ch_alex', mobId: 'alex', x: 6, y: 1, z: 10, heldItem: 'diamond_sword' },
+    { id: 'ch_cat', mobId: 'cat', x: 8, y: 1, z: 10 },
+  ];
+}
+
 function placeMany(grid: VoxelGrid, blocks: Array<[number, number, number, BlockId]>): number {
   let placed = 0;
   for (const [x, y, z, id] of blocks) {
@@ -43,11 +81,174 @@ function placeMany(grid: VoxelGrid, blocks: Array<[number, number, number, Block
   return placed;
 }
 
+function buildKirbyDreamlandBlocks(): Array<[number, number, number, BlockId]> {
+  const b: Array<[number, number, number, BlockId]> = [];
+
+  // 1. Kirby's iconic big red shoes at front left & front right!
+  for (const [sx, sz] of [
+    [3, 8],
+    [4, 8],
+    [3, 9],
+    [4, 9],
+    [9, 8],
+    [10, 8],
+    [9, 9],
+    [10, 9],
+  ]) {
+    b.push([sx, 1, sz, 'brick']);
+  }
+
+  // 2. Kirby's round pink body walls (x=4..9, z=3..8, y=1..5)
+  for (let y = 1; y <= 5; y++) {
+    for (let x = 4; x <= 9; x++) {
+      for (let z = 3; z <= 8; z++) {
+        const isEdge = x === 4 || x === 9 || z === 3 || z === 8;
+        if (!isEdge) continue;
+
+        // Front facade z=8: double oak doors on y=1..2, cute Kirby face on y=4..5!
+        if (z === 8) {
+          if (y === 1 && (x === 6 || x === 7)) {
+            b.push([x, 1, z, 'oak_door']);
+            continue;
+          }
+          if (y === 2 && (x === 6 || x === 7)) {
+            continue; // Door top half placed automatically
+          }
+          if (y === 4) {
+            if (x === 4 || x === 9) {
+              b.push([x, y, z, 'pink_glass']); // Rosy Kirby cheeks!
+              continue;
+            }
+            if (x === 5 || x === 8) {
+              b.push([x, y, z, 'blue_glass']); // Sparkling blue lower eyes!
+              continue;
+            }
+            if (x === 6 || x === 7) {
+              b.push([x, y, z, 'brick']); // Happy Kirby smile!
+              continue;
+            }
+          }
+          if (y === 5) {
+            if (x === 5 || x === 8) {
+              b.push([x, y, z, 'obsidian']); // Deep shiny eye centers!
+              continue;
+            }
+          }
+          if (y === 2 && (x === 5 || x === 8)) {
+            b.push([x, y, z, 'pink_glass']);
+            continue;
+          }
+          b.push([x, y, z, 'cherry_planks']);
+          continue;
+        }
+
+        // Side & back walls: cozy stained glass windows on y=2
+        if (y === 2 && ((x === 4 || x === 9) && (z === 5 || z === 6))) {
+          b.push([x, y, z, 'pink_glass']);
+        } else if (y === 2 && z === 3 && (x === 6 || x === 7)) {
+          b.push([x, y, z, 'blue_glass']);
+        } else {
+          b.push([x, y, z, y === 5 ? 'cherry_leaves' : 'cherry_planks']);
+        }
+      }
+    }
+  }
+
+  // 3. Kirby's white eye highlights & rounded dome roof (y=6..8)
+  b.push([5, 6, 8, 'quartz'], [8, 6, 8, 'quartz']); // Iconic bright white eye sparkles!
+  b.push([6, 6, 8, 'cherry_planks'], [7, 6, 8, 'cherry_planks']);
+
+  // Dome layer y=6 (x=4..9, z=3..7)
+  for (let x = 4; x <= 9; x++) {
+    for (let z = 3; z <= 7; z++) {
+      const isCorner = (x === 4 || x === 9) && (z === 3 || z === 7);
+      if (isCorner) continue;
+      b.push([x, 6, z, 'cherry_planks']);
+    }
+  }
+  // Dome layer y=7 (x=5..8, z=4..7)
+  for (let x = 5; x <= 8; x++) {
+    for (let z = 4; z <= 7; z++) {
+      b.push([x, 7, z, 'cherry_leaves']);
+    }
+  }
+  // Crown golden star topper at y=8!
+  b.push([6, 8, 5, 'glowstone'], [7, 8, 5, 'glowstone'], [6, 8, 6, 'glowstone'], [7, 8, 6, 'glowstone']);
+
+  // 4. Kirby's cute waving pink arms on left & right!
+  b.push(
+    [3, 3, 5, 'cherry_planks'],
+    [2, 3, 5, 'cherry_planks'],
+    [2, 4, 5, 'cherry_planks'],
+    [2, 4, 6, 'cherry_planks'],
+    [10, 3, 5, 'cherry_planks'],
+    [11, 3, 5, 'cherry_planks'],
+    [11, 4, 5, 'cherry_planks'],
+    [11, 4, 6, 'cherry_planks'],
+  );
+
+  // 5. Dreamy fully-furnished interior (use 🏠 屋顶透视 to admire inside!)
+  b.push([5, 1, 4, 'bed']);
+  b.push([6, 1, 4, 'bookshelf'], [7, 1, 4, 'bookshelf']);
+  b.push([8, 1, 4, 'enchanting_table']);
+  b.push([5, 1, 5, 'crafting_table'], [5, 1, 6, 'furnace']);
+  b.push([8, 1, 5, 'chest'], [8, 1, 6, 'chest']);
+  // Two giant strawberry birthday cakes (Kirby's favorite feast!)
+  b.push([6, 1, 6, 'cake'], [7, 1, 6, 'cake']);
+  // Plush pink carpet throughout the living room
+  b.push([6, 1, 5, 'pink_carpet'], [7, 1, 5, 'pink_carpet'], [5, 1, 7, 'pink_carpet'], [6, 1, 7, 'pink_carpet'], [7, 1, 7, 'pink_carpet'], [8, 1, 7, 'pink_carpet']);
+  // Warm interior lanterns
+  b.push([5, 2, 4, 'lantern'], [8, 2, 4, 'lantern'], [5, 3, 7, 'lantern'], [8, 3, 7, 'lantern']);
+
+  // 6. Floating Golden Warp Star (⭐ 传送之星) in front-right garden!
+  b.push(
+    [11, 3, 11, 'redstone_lamp'],
+    [11, 4, 11, 'glowstone'],
+    [11, 2, 11, 'glowstone'],
+    [10, 3, 11, 'glowstone'],
+    [12, 3, 11, 'glowstone'],
+    [11, 3, 10, 'glowstone'],
+    [11, 3, 12, 'glowstone'],
+  );
+
+  // 7. Front-left quartz mini-pond for Pink Axolotl!
+  for (let x = 1; x <= 3; x++) {
+    for (let z = 10; z <= 12; z++) {
+      if (x === 2 && z === 11) {
+        b.push([x, 1, z, 'water']);
+      } else {
+        b.push([x, 1, z, 'quartz']);
+      }
+    }
+  }
+  b.push([1, 2, 10, 'lantern'], [3, 2, 12, 'flower']);
+
+  // 8. Pink welcome carpet avenue + lanterns + flower garden
+  for (let z = 9; z <= 12; z++) {
+    b.push([6, 1, z, 'pink_carpet'], [7, 1, z, 'pink_carpet']);
+  }
+  b.push(
+    [5, 1, 10, 'lantern'],
+    [8, 1, 10, 'lantern'],
+    [5, 1, 12, 'lantern'],
+    [8, 1, 12, 'lantern'],
+    [5, 1, 11, 'flower'],
+    [8, 1, 11, 'flower'],
+    [4, 1, 11, 'flower'],
+    [9, 1, 12, 'flower'],
+  );
+
+  return b;
+}
+
 export function applyHouseTemplate(grid: VoxelGrid, templateId: HouseTemplateId): number {
+  if (templateId === 'kirby_dreamland') {
+    return placeMany(grid, buildKirbyDreamlandBlocks());
+  }
+
   const blocks: Array<[number, number, number, BlockId]> = [];
 
   if (templateId === 'cherry_cottage') {
-    // 5x5 cozy cherry cottage at x=4..8, z=4..8
     for (let x = 4; x <= 8; x++) {
       for (let z = 4; z <= 8; z++) {
         const isCorner = (x === 4 || x === 8) && (z === 4 || z === 8);
@@ -62,16 +263,20 @@ export function applyHouseTemplate(grid: VoxelGrid, templateId: HouseTemplateId)
               x,
               2,
               z,
-              isCorner ? 'oak_log' : (x === 5 || x === 7) && z === 8 ? 'pink_glass' : x === 4 && z === 6 ? 'pink_glass' : 'cherry_planks',
+              isCorner
+                ? 'oak_log'
+                : (x === 5 || x === 7) && z === 8
+                  ? 'pink_glass'
+                  : x === 4 && z === 6
+                    ? 'pink_glass'
+                    : 'cherry_planks',
             ]);
             blocks.push([x, 3, z, isCorner ? 'oak_log' : 'cherry_planks']);
           }
         }
-        // Cozy pink roof border (leaves center open or roofed)
         blocks.push([x, 4, z, isEdge ? 'cherry_leaves' : 'birch_planks']);
       }
     }
-    // Cute interior furniture!
     blocks.push([5, 1, 5, 'bed']);
     blocks.push([7, 1, 5, 'crafting_table']);
     blocks.push([6, 1, 6, 'pink_carpet']);
@@ -80,7 +285,6 @@ export function applyHouseTemplate(grid: VoxelGrid, templateId: HouseTemplateId)
     blocks.push([5, 1, 9, 'flower']);
     blocks.push([7, 1, 9, 'flower']);
   } else if (templateId === 'snow_fort') {
-    // 6x6 snow & ice castle shell at x=4..9, z=4..9
     const corners: Array<[number, number]> = [
       [4, 4],
       [9, 4],
@@ -95,12 +299,9 @@ export function applyHouseTemplate(grid: VoxelGrid, templateId: HouseTemplateId)
       blocks.push([cx, 5, cz, 'lantern']);
     }
     for (let i = 5; i <= 8; i++) {
-      // Back wall
       blocks.push([i, 1, 4, 'snow'], [i, 2, 4, 'blue_glass'], [i, 3, 4, 'quartz']);
-      // Left & right walls
       blocks.push([4, 1, i, 'snow'], [4, 2, i, 'ice'], [4, 3, i, 'snow']);
       blocks.push([9, 1, i, 'snow'], [9, 2, i, 'ice'], [9, 3, i, 'snow']);
-      // Front wall with wide gate at x=6,7
       if (i !== 6 && i !== 7) {
         blocks.push([i, 1, 9, 'snow'], [i, 2, 9, 'blue_glass'], [i, 3, 9, 'quartz']);
       } else {
@@ -112,7 +313,6 @@ export function applyHouseTemplate(grid: VoxelGrid, templateId: HouseTemplateId)
     blocks.push([5, 1, 5, 'bookshelf']);
     blocks.push([8, 1, 5, 'bookshelf']);
   } else {
-    // Island pavilion at x=4..8, z=4..8
     for (const [px, pz] of [
       [4, 4],
       [8, 4],
