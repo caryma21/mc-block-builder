@@ -1,4 +1,6 @@
-import type { LevelId, MobId, SandboxSlot, SaveData } from './types';
+import { BLOCK_MAP } from './blocks';
+import { MOB_MAP } from '../characters/roster';
+import type { BiomeId, BlockId, LevelId, MobId, PlacedMob, SandboxSlot, SaveData, SerializedVoxel, TimeOfDay } from './types';
 
 export const STORAGE_KEY = 'mc-block-builder:v1';
 export const MAX_SANDBOX_SLOTS = 6;
@@ -10,6 +12,9 @@ export const STARTER_MOBS: readonly MobId[] = [
   'cat',
   'sheep',
 ] as const;
+
+const VALID_BIOMES = new Set<BiomeId>(['grass', 'snow', 'cherry', 'island']);
+const VALID_TIMES = new Set<TimeOfDay>(['day', 'dusk', 'night']);
 
 export interface StorageAdapter {
   getItem(key: string): string | null;
@@ -29,12 +34,8 @@ function createBrowserAdapter(): StorageAdapter {
       return null;
     },
     setItem(key: string, value: string): void {
-      try {
-        if (typeof window !== 'undefined' && window.localStorage) {
-          window.localStorage.setItem(key, value);
-        }
-      } catch {
-        // Ignore quota / Safari private mode errors
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(key, value);
       }
     },
   };
@@ -48,6 +49,76 @@ export function createDefaultSaveData(): SaveData {
     parentUnlockAll: false,
     soundEnabled: true,
     sandboxSlots: Array.from({ length: MAX_SANDBOX_SLOTS }, () => null),
+  };
+}
+
+function isValidMobId(value: unknown): value is MobId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(MOB_MAP, value);
+}
+
+function isValidBlockId(value: unknown): value is BlockId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(BLOCK_MAP, value);
+}
+
+function sanitizeSlot(candidate: unknown, index: number): SandboxSlot | null {
+  if (!candidate || typeof candidate !== 'object') return null;
+  const raw = candidate as Partial<SandboxSlot>;
+  if (!Array.isArray(raw.voxels)) return null;
+
+  const voxels: SerializedVoxel[] = [];
+  for (const v of raw.voxels) {
+    if (
+      v &&
+      typeof v === 'object' &&
+      Number.isInteger(v.x) &&
+      Number.isInteger(v.y) &&
+      Number.isInteger(v.z) &&
+      isValidBlockId(v.blockId)
+    ) {
+      voxels.push({
+        x: v.x,
+        y: v.y,
+        z: v.z,
+        blockId: v.blockId,
+        fixed: Boolean(v.fixed),
+        doorHalf: v.doorHalf === 'top' || v.doorHalf === 'bottom' ? v.doorHalf : undefined,
+        doorAxis: v.doorAxis === 'x' || v.doorAxis === 'z' ? v.doorAxis : undefined,
+        doorOpen: typeof v.doorOpen === 'boolean' ? v.doorOpen : undefined,
+      });
+    }
+  }
+
+  const mobs: PlacedMob[] = [];
+  if (Array.isArray(raw.mobs)) {
+    for (const m of raw.mobs) {
+      if (
+        m &&
+        typeof m === 'object' &&
+        typeof m.id === 'string' &&
+        isValidMobId(m.mobId) &&
+        typeof m.x === 'number' &&
+        typeof m.y === 'number' &&
+        typeof m.z === 'number'
+      ) {
+        mobs.push({ id: m.id, mobId: m.mobId, x: m.x, y: m.y, z: m.z });
+      }
+    }
+  }
+
+  const biome: BiomeId = VALID_BIOMES.has(raw.biome as BiomeId) ? (raw.biome as BiomeId) : 'grass';
+  const timeOfDay: TimeOfDay = VALID_TIMES.has(raw.timeOfDay as TimeOfDay) ? (raw.timeOfDay as TimeOfDay) : 'day';
+  const name = typeof raw.name === 'string' && raw.name.trim().length > 0 ? raw.name.slice(0, 40) : `我的方块小屋 ${index + 1}`;
+  const thumbnail =
+    typeof raw.thumbnail === 'string' && raw.thumbnail.startsWith('data:image/') ? raw.thumbnail : undefined;
+
+  return {
+    name,
+    biome,
+    timeOfDay,
+    voxels,
+    mobs,
+    savedAt: typeof raw.savedAt === 'number' ? raw.savedAt : Date.now(),
+    thumbnail,
   };
 }
 
@@ -69,16 +140,13 @@ function normalizeSaveData(raw: unknown): SaveData {
   const unlockedSet = new Set<MobId>(STARTER_MOBS);
   if (Array.isArray(obj.unlockedMobs)) {
     for (const m of obj.unlockedMobs) {
-      if (typeof m === 'string') unlockedSet.add(m as MobId);
+      if (isValidMobId(m)) unlockedSet.add(m);
     }
   }
 
   const slots: Array<SandboxSlot | null> = Array.from({ length: MAX_SANDBOX_SLOTS }, (_, i) => {
     const candidate = Array.isArray(obj.sandboxSlots) ? obj.sandboxSlots[i] : null;
-    if (candidate && typeof candidate === 'object' && Array.isArray(candidate.voxels)) {
-      return candidate;
-    }
-    return null;
+    return sanitizeSlot(candidate, i);
   });
 
   return {
@@ -94,9 +162,14 @@ function normalizeSaveData(raw: unknown): SaveData {
 export class GameStorage {
   private adapter: StorageAdapter;
   private memoryFallback: SaveData | null = null;
+  private persistedLastWrite = true;
 
   constructor(adapter?: StorageAdapter) {
     this.adapter = adapter ?? createBrowserAdapter();
+  }
+
+  lastWritePersisted(): boolean {
+    return this.persistedLastWrite;
   }
 
   load(): SaveData {
@@ -116,13 +189,16 @@ export class GameStorage {
     return this.memoryFallback;
   }
 
-  save(data: SaveData): void {
+  save(data: SaveData): boolean {
     const normalized = normalizeSaveData(data);
     this.memoryFallback = normalized;
     try {
       this.adapter.setItem(STORAGE_KEY, JSON.stringify(normalized));
+      this.persistedLastWrite = true;
+      return true;
     } catch {
-      // Memory fallback already holds latest state
+      this.persistedLastWrite = false;
+      return false;
     }
   }
 

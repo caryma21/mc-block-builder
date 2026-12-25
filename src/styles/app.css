@@ -942,6 +942,7 @@ button:disabled {
   font-size: 15px;
   font-weight: 800;
   padding: 0 18px;
+  touch-action: none;
 }
 
 .hold-btn .hold-fill {

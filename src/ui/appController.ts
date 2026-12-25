@@ -15,12 +15,13 @@ import { MOB_MAP, MOB_ROSTER } from '../characters/roster';
 import { getLevelById } from '../levels/levelData';
 import { LevelRunner } from '../levels/levelRunner';
 import { SoundEngine, soundForBlockPlace } from '../render/audio';
-import { BIOMES, createSandboxBiomeGrid } from '../render/sceneHelpers';
+import { BIOMES, createSandboxBiomeGrid, swapSandboxBiomeBaseplate } from '../render/sceneHelpers';
 import { SceneManager } from '../render/sceneManager';
 import { EncyclopediaView } from './encyclopedia';
 import { renderGameHud, showPhotoModal, showSandboxSaveModal, showVictoryModal } from './gameHud';
 import { renderHomeScreen } from './homeScreen';
 import { renderLevelSelect } from './levelSelect';
+import { formatSliceLabel, SessionGuard } from './uiUtils';
 
 const MAX_SANDBOX_MOBS = 20;
 
@@ -50,6 +51,7 @@ export class AppController {
   private sliceY = 12;
   private goalCollapsed = false;
   private verifying = false;
+  private sessionGuard = new SessionGuard();
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -74,6 +76,11 @@ export class AppController {
   }
 
   private cleanupActiveViews(): void {
+    this.sessionGuard.invalidate();
+    if (this.toastTimer !== null) {
+      window.clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
     if (this.activeScene) {
       this.activeScene.dispose();
       this.activeScene = null;
@@ -183,6 +190,7 @@ export class AppController {
 
     const scene = new SceneManager({
       onTapPlace: (target) => {
+        if (this.verifying) return;
         const g = this.getCurrentGrid();
         const activeSlice = this.sliceOpen && this.sliceY < g.maxY ? this.sliceY : null;
         if (g.place(target.x, target.y, target.z, this.selectedBlock, activeSlice)) {
@@ -193,6 +201,7 @@ export class AppController {
         }
       },
       onTapBreak: (cell) => {
+        if (this.verifying) return;
         const g = this.getCurrentGrid();
         const existing = g.get(cell.x, cell.y, cell.z);
         if (!existing) return;
@@ -206,6 +215,7 @@ export class AppController {
         }
       },
       onTapDoor: (cell) => {
+        if (this.verifying) return;
         const g = this.getCurrentGrid();
         if (g.toggleDoor(cell.x, cell.y, cell.z)) {
           this.sound.play('door');
@@ -213,6 +223,7 @@ export class AppController {
         }
       },
       onTapPlaceMob: (cell) => {
+        if (this.verifying) return;
         const ctrl = scene.getMobController();
         if (ctrl.count() >= MAX_SANDBOX_MOBS) {
           this.showToast(`院子里已经有 ${MAX_SANDBOX_MOBS} 位伙伴啦，点伙伴可以互动！`);
@@ -220,7 +231,9 @@ export class AppController {
         }
         const def = MOB_MAP[this.selectedMob];
         const yPos = def.flying ? Math.max(2.0, cell.y + 0.5) : cell.y - 0.5;
-        ctrl.addMob(this.selectedMob, cell.x, yPos, cell.z);
+        // Keep puzzle-placed mobs (like Level 6 guard cats) strictly on their chosen post
+        const stayFixed = this.mode === 'puzzle';
+        ctrl.addMob(this.selectedMob, cell.x, yPos, cell.z, undefined, stayFixed);
         this.sound.play(`mob_${def.soundType}`);
         this.showToast(`欢迎 ${def.nameZh} 住进院子！`, 1500);
         this.refreshHud();
@@ -301,6 +314,7 @@ export class AppController {
   private async handleVerifyLevel(): Promise<void> {
     if (this.verifying || !this.runner || !this.activeScene) return;
     this.verifying = true;
+    const token = this.sessionGuard.current();
 
     const mobs = this.activeScene.getMobController().toPlacedMobs();
     const outcome = this.runner.verify(mobs, this.saveData.unlockedMobs);
@@ -308,6 +322,10 @@ export class AppController {
     if (this.runner.level.hasNightTest && this.runner.level.testMobs) {
       this.showToast('🌙 天黑啦！快看看房子能不能挡住调皮怪物……', 1600);
       await this.activeScene.playNightTestAnimation(this.runner.level.testMobs, outcome.passed);
+    }
+
+    if (!this.sessionGuard.isCurrent(token) || !this.runner || !this.activeScene) {
+      return;
     }
 
     this.verifying = false;
@@ -458,7 +476,11 @@ export class AppController {
         onChangeSliceY: (y) => {
           this.sliceY = y;
           this.activeScene?.setSliceY(y >= grid.maxY ? null : y);
-          this.refreshHud();
+          // Update only the label text without rebuilding HUD so iPad slider drag stays uninterrupted!
+          const labelEl = this.hudRoot?.querySelector('#slice-label');
+          if (labelEl) {
+            labelEl.textContent = formatSliceLabel(y, grid.maxY);
+          }
         },
         onResetCamera: () => {
           this.sound.play('ui_click');
@@ -469,18 +491,23 @@ export class AppController {
           this.refreshHud();
         },
         onCycleBiome: () => {
+          if (!this.sandboxGrid || !this.activeScene) return;
           const idx = BIOMES.findIndex((b) => b.id === this.biome);
           const next = BIOMES[(idx + 1) % BIOMES.length];
+          this.biome = next.id;
+          // Swap only y=0 baseplate in-place so player's house & mobs are never wiped!
+          swapSandboxBiomeBaseplate(this.sandboxGrid, next.id);
+          this.activeScene.syncGrid(this.sandboxGrid);
           this.sound.play('ui_click');
-          this.startSandbox(next.id);
-          this.showToast(`${next.icon} 已切换到「${next.nameZh}」底板！`, 1800);
+          this.showToast(`${next.icon} 已换上「${next.nameZh}」底板（你的房子完好保留！）`, 2000);
+          this.refreshHud();
         },
         onOpenSaveModal: () => {
           this.sound.play('ui_click');
           showSandboxSaveModal(this.root, this.saveData.sandboxSlots, {
             onSaveSlot: (slotIdx) => {
               if (!this.sandboxGrid || !this.activeScene) return;
-              const thumb = this.activeScene.capturePhotoDataUrl();
+              const thumb = this.activeScene.captureThumbnailDataUrl(240);
               this.saveData = this.storage.saveSandboxSlot(slotIdx, {
                 name: `我的方块小屋 ${slotIdx + 1}`,
                 biome: this.biome,
@@ -491,7 +518,11 @@ export class AppController {
                 thumbnail: thumb,
               });
               this.sound.play('xp_ding');
-              this.showToast(`💾 已保存到槽位 ${slotIdx + 1}！`);
+              if (this.storage.lastWritePersisted()) {
+                this.showToast(`💾 已保存到槽位 ${slotIdx + 1}！`);
+              } else {
+                this.showToast('⚠️ 浏览器存储空间不足或无痕模式，本次仅临时保存！', 3200);
+              }
             },
             onLoadSlot: (slotIdx) => {
               const slot = this.saveData.sandboxSlots[slotIdx];

@@ -1,4 +1,5 @@
-import type { BiomeId, TimeOfDay, Vec3 } from '../core/types';
+import * as THREE from 'three';
+import type { BiomeId, BlockId, TimeOfDay, Vec3 } from '../core/types';
 import { VoxelGrid } from '../core/voxelGrid';
 
 export interface TimeLightingConfig {
@@ -27,6 +28,35 @@ export function computePlacementTarget(
     return null;
   }
   return target;
+}
+
+export function computeThumbnailDimensions(
+  srcWidth: number,
+  srcHeight: number,
+  maxWidth = 240,
+): { width: number; height: number } {
+  if (srcWidth <= 0 || srcHeight <= 0) {
+    return { width: maxWidth, height: Math.round((maxWidth * 3) / 4) };
+  }
+  const scale = Math.min(1, maxWidth / srcWidth);
+  return {
+    width: Math.max(1, Math.round(srcWidth * scale)),
+    height: Math.max(1, Math.round(srcHeight * scale)),
+  };
+}
+
+export function disposeObject3DResources(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
+      obj.geometry?.dispose();
+      const mat = obj.material;
+      if (Array.isArray(mat)) {
+        for (const m of mat) m.dispose();
+      } else if (mat) {
+        mat.dispose();
+      }
+    }
+  });
 }
 
 export function getTimeOfDayLighting(time: TimeOfDay): TimeLightingConfig {
@@ -77,23 +107,28 @@ export const BIOMES: readonly { id: BiomeId; nameZh: string; icon: string }[] = 
   { id: 'island', nameZh: '阳光海岛', icon: '🏝️' },
 ] as const;
 
-export function createSandboxBiomeGrid(biome: BiomeId, size = 14): VoxelGrid {
-  const grid = new VoxelGrid(size, size, 12);
-  for (let x = 0; x < size; x++) {
-    for (let z = 0; z < size; z++) {
-      if (biome === 'snow') {
-        grid.setInitial(x, 0, z, 'snow', true);
-      } else if (biome === 'island') {
-        const edge = x === 0 || z === 0 || x === size - 1 || z === size - 1;
-        const innerSand = x === 1 || z === 1 || x === size - 2 || z === size - 2;
-        grid.setInitial(x, 0, z, edge ? 'water' : innerSand ? 'sandstone' : 'grass', true);
-      } else {
-        grid.setInitial(x, 0, z, 'grass', true);
-      }
+function biomeFloorBlock(biome: BiomeId, x: number, z: number, sizeX: number, sizeZ: number): BlockId {
+  if (biome === 'snow') return 'snow';
+  if (biome === 'island') {
+    const edge = x === 0 || z === 0 || x === sizeX - 1 || z === sizeZ - 1;
+    const innerSand = x === 1 || z === 1 || x === sizeX - 2 || z === sizeZ - 2;
+    return edge ? 'water' : innerSand ? 'sandstone' : 'grass';
+  }
+  return 'grass';
+}
+
+export function swapSandboxBiomeBaseplate(grid: VoxelGrid, biome: BiomeId): void {
+  for (let x = 0; x < grid.sizeX; x++) {
+    for (let z = 0; z < grid.sizeZ; z++) {
+      grid.setInitial(x, 0, z, biomeFloorBlock(biome, x, z, grid.sizeX, grid.sizeZ), true);
     }
   }
+}
 
-  // Cute signature starter trees / decor on corners so sandbox feels alive immediately!
+export function createSandboxBiomeGrid(biome: BiomeId, size = 14): VoxelGrid {
+  const grid = new VoxelGrid(size, size, 12);
+  swapSandboxBiomeBaseplate(grid, biome);
+
   if (biome === 'cherry') {
     const placeCherryTree = (tx: number, tz: number) => {
       grid.setInitial(tx, 1, tz, 'oak_log', false);

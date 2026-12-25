@@ -14,6 +14,7 @@ import { MOB_MAP } from '../characters/roster';
 import type { LevelDef } from '../levels/levelData';
 import { getBlockIconDataUrl } from '../render/blockTextures';
 import { BIOMES } from '../render/sceneHelpers';
+import { escapeHtml, formatSliceLabel } from './uiUtils';
 
 export interface GameHudState {
   mode: 'puzzle' | 'sandbox';
@@ -208,7 +209,7 @@ export function renderGameHud(
       ${
         state.sliceOpen
           ? `<div class="slice-panel">
-              <span>显示到 ${state.sliceY >= state.maxSliceY ? '全部' : `第 ${state.sliceY} 层`}</span>
+              <span id="slice-label">${formatSliceLabel(state.sliceY, state.maxSliceY)}</span>
               <input type="range" id="slice-range" min="1" max="${state.maxSliceY}" value="${state.sliceY}" />
             </div>`
           : ''
@@ -342,7 +343,7 @@ export function showSandboxSaveModal(
         return `
           <div class="save-slot-card">
             ${slot.thumbnail ? `<img src="${slot.thumbnail}" alt="${slot.name}" />` : '<div style="height:86px;border-radius:10px;background:#e2e8f0;"></div>'}
-            <strong style="font-size:14px;">${slot.name}</strong>
+            <strong style="font-size:14px;">${escapeHtml(slot.name)}</strong>
             <div style="display:flex;gap:6px;">
               <button class="primary-btn" data-load="${idx}" style="flex:1;min-height:38px;padding:0 8px;font-size:13px;">读取</button>
               <button class="primary-btn amber" data-save="${idx}" style="flex:1;min-height:38px;padding:0 8px;font-size:13px;">覆盖</button>

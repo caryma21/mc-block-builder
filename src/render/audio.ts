@@ -34,6 +34,12 @@ export class SoundEngine {
   private ctx: AudioContext | null = null;
   private enabled = true;
 
+  constructor(injectedCtx?: AudioContext) {
+    if (injectedCtx) {
+      this.ctx = injectedCtx;
+    }
+  }
+
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
   }
@@ -43,10 +49,11 @@ export class SoundEngine {
   }
 
   unlock(): void {
-    if (typeof window === 'undefined') return;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    if (!this.ctx) {
+    if (!this.ctx && typeof window !== 'undefined') {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
       try {
         this.ctx = new AudioCtx();
       } catch {
@@ -59,6 +66,16 @@ export class SoundEngine {
     }
   }
 
+  private ensureReady(): AudioContext | null {
+    if (!this.enabled) return null;
+    if (!this.ctx) {
+      this.unlock();
+    } else if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
   private tone(
     freqStart: number,
     freqEnd: number,
@@ -67,13 +84,12 @@ export class SoundEngine {
     gainPeak = 0.16,
     delaySec = 0,
   ): void {
-    if (!this.enabled) return;
-    if (!this.ctx) this.unlock();
-    if (!this.ctx) return;
+    const ctx = this.ensureReady();
+    if (!ctx) return;
 
-    const now = this.ctx.currentTime + delaySec;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
+    const now = ctx.currentTime + delaySec;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freqStart, now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), now + durationSec);
@@ -83,37 +99,36 @@ export class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + durationSec + 0.02);
   }
 
   private noise(durationSec: number, gainPeak = 0.1, delaySec = 0): void {
-    if (!this.enabled) return;
-    if (!this.ctx) this.unlock();
-    if (!this.ctx) return;
+    const ctx = this.ensureReady();
+    if (!ctx) return;
 
-    const sampleCount = Math.floor(this.ctx.sampleRate * durationSec);
-    const buffer = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);
+    const sampleCount = Math.floor(ctx.sampleRate * durationSec);
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < sampleCount; i++) {
       data[i] = Math.random() * 2 - 1;
     }
 
-    const now = this.ctx.currentTime + delaySec;
-    const src = this.ctx.createBufferSource();
+    const now = ctx.currentTime + delaySec;
+    const src = ctx.createBufferSource();
     src.buffer = buffer;
-    const filter = this.ctx.createBiquadFilter();
+    const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.value = 1800;
 
-    const gain = this.ctx.createGain();
+    const gain = ctx.createGain();
     gain.gain.setValueAtTime(gainPeak, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(ctx.destination);
     src.start(now);
   }
 

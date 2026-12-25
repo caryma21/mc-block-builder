@@ -5,6 +5,7 @@ import { MOB_FACTIONS, MOB_MAP, MOB_ROSTER, getMobsByFaction } from '../characte
 import type { MobFaction, MobId } from '../core/types';
 import { LEVELS } from '../levels/levelData';
 import type { SoundEngine } from '../render/audio';
+import { disposeObject3DResources } from '../render/sceneHelpers';
 
 export class EncyclopediaView {
   private container: HTMLElement;
@@ -15,16 +16,19 @@ export class EncyclopediaView {
   private activeFaction: MobFaction = 'overworld_mobs';
   private selectedMob: MobId = 'creeper';
 
+  // Single persistent WebGLRenderer across entire Encyclopedia lifetime (prevents iPad context exhaustion)
   private renderer: THREE.WebGLRenderer | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(42, 1, 0.1, 40);
   private pedestalGroup = new THREE.Group();
   private currentRig: MobRig | null = null;
   private animFrameId = 0;
+  private bubbleTimer: number | null = null;
   private rotY = 0.45;
   private pokeTimer = 0;
   private dragging = false;
   private lastX = 0;
+  private resizeObserver: ResizeObserver | null = null;
 
   constructor(
     container: HTMLElement,
@@ -58,7 +62,9 @@ export class EncyclopediaView {
     this.pedestalGroup.add(base, dirt);
     this.scene.add(this.pedestalGroup);
 
-    this.render();
+    this.mountShellOnce();
+    this.updateSelectionUI();
+    this.updateListUI();
   }
 
   private findUnlockHint(mobId: MobId): string {
@@ -66,33 +72,7 @@ export class EncyclopediaView {
     return lv ? `通过第 ${lv.id} 关「${lv.title}」即可解锁！` : '开局默认解锁！';
   }
 
-  private render(): void {
-    const mob = MOB_MAP[this.selectedMob];
-    const isUnlocked = this.unlockedSet.has(this.selectedMob);
-    const factionMobs = getMobsByFaction(this.activeFaction);
-
-    const tabsHtml = MOB_FACTIONS.map((f) => {
-      const count = getMobsByFaction(f.id).filter((m) => this.unlockedSet.has(m.id)).length;
-      const total = getMobsByFaction(f.id).length;
-      return `
-        <button class="tab-btn ${f.id === this.activeFaction ? 'active' : ''}" data-faction="${f.id}">
-          ${f.icon} ${f.labelZh} (${count}/${total})
-        </button>
-      `;
-    }).join('');
-
-    const cardsHtml = factionMobs
-      .map((m) => {
-        const open = this.unlockedSet.has(m.id);
-        return `
-          <button class="mob-card ${m.id === this.selectedMob ? 'selected' : ''} ${open ? '' : 'locked'}" data-mob="${m.id}">
-            <img class="pixel-art" src="${getMobPortraitDataUrl(m.id)}" alt="${m.nameZh}" />
-            <span class="mob-name">${open ? m.nameZh : '???'}</span>
-          </button>
-        `;
-      })
-      .join('');
-
+  private mountShellOnce(): void {
     this.container.innerHTML = `
       <div class="screen-shell">
         <div class="screen-header">
@@ -106,27 +86,15 @@ export class EncyclopediaView {
             <div class="dex-canvas-wrap" id="dex-stage">
               <div class="dex-poke-bubble" id="dex-bubble"></div>
             </div>
-            <div class="dex-info">
-              <h2>
-                ${isUnlocked ? mob.nameZh : '神秘未解锁角色'}
-                <span class="en-name">${isUnlocked ? mob.nameEn : 'Locked'}</span>
-              </h2>
-              <div class="dex-tags">
-                <span class="dex-tag">📏 身高 ${mob.heightBlocks} 格</span>
-                ${mob.flying ? '<span class="dex-tag">🪽 会飞</span>' : ''}
-                ${mob.fearsWater ? '<span class="dex-tag">💧 怕水</span>' : ''}
-                ${isUnlocked ? '<span class="dex-tag">✅ 已收集</span>' : '<span class="dex-tag">🔒 待解锁</span>'}
-              </div>
-              <p class="dex-bio">${isUnlocked ? mob.bioZh : this.findUnlockHint(mob.id)}</p>
-            </div>
-            <button class="primary-btn purple" id="dex-poke-btn" ${isUnlocked ? '' : 'disabled'}>
+            <div class="dex-info" id="dex-info"></div>
+            <button class="primary-btn purple" id="dex-poke-btn">
               👆 戳一戳看专属动作！
             </button>
           </div>
 
           <div class="dex-list-panel">
-            <div class="tab-row">${tabsHtml}</div>
-            <div class="mob-grid">${cardsHtml}</div>
+            <div class="tab-row" id="dex-tabs"></div>
+            <div class="mob-grid" id="dex-grid"></div>
           </div>
         </div>
       </div>
@@ -137,73 +105,146 @@ export class EncyclopediaView {
       this.onBack();
     });
 
-    this.container.querySelectorAll<HTMLButtonElement>('[data-faction]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.sound.play('ui_click');
-        this.activeFaction = btn.dataset.faction as MobFaction;
-        this.disposeRendererOnly();
-        this.render();
-      });
-    });
-
-    this.container.querySelectorAll<HTMLButtonElement>('[data-mob]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.sound.play('ui_click');
-        this.selectedMob = btn.dataset.mob as MobId;
-        this.disposeRendererOnly();
-        this.render();
-      });
-    });
-
-    const bubble = this.container.querySelector('#dex-bubble') as HTMLElement | null;
     this.container.querySelector('#dex-poke-btn')?.addEventListener('click', () => {
+      const mob = MOB_MAP[this.selectedMob];
+      if (!this.unlockedSet.has(mob.id)) return;
       this.pokeTimer = 1.0;
       this.sound.play(`mob_${mob.soundType}`);
+      const bubble = this.container.querySelector('#dex-bubble') as HTMLElement | null;
       if (bubble) {
         bubble.textContent = mob.pokeTextZh;
         bubble.classList.add('visible');
-        setTimeout(() => bubble.classList.remove('visible'), 2200);
+        if (this.bubbleTimer !== null) window.clearTimeout(this.bubbleTimer);
+        this.bubbleTimer = window.setTimeout(() => bubble.classList.remove('visible'), 2200);
       }
     });
 
     const stageEl = this.container.querySelector('#dex-stage') as HTMLElement;
-    this.mountStage(stageEl, isUnlocked);
+    this.mountStageOnce(stageEl);
   }
 
-  private mountStage(stageEl: HTMLElement, isUnlocked: boolean): void {
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    const w = Math.max(240, stageEl.clientWidth);
-    const h = Math.max(200, stageEl.clientHeight);
-    renderer.setSize(w, h, false);
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    renderer.domElement.style.display = 'block';
-    stageEl.appendChild(renderer.domElement);
-    this.renderer = renderer;
+  private updateSelectionUI(): void {
+    const mob = MOB_MAP[this.selectedMob];
+    const isUnlocked = this.unlockedSet.has(this.selectedMob);
 
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    const infoEl = this.container.querySelector('#dex-info');
+    if (infoEl) {
+      infoEl.innerHTML = `
+        <h2>
+          ${isUnlocked ? mob.nameZh : '神秘未解锁角色'}
+          <span class="en-name">${isUnlocked ? mob.nameEn : 'Locked'}</span>
+        </h2>
+        <div class="dex-tags">
+          <span class="dex-tag">📏 身高 ${mob.heightBlocks} 格</span>
+          ${mob.flying ? '<span class="dex-tag">🪽 会飞</span>' : ''}
+          ${mob.fearsWater ? '<span class="dex-tag">💧 怕水</span>' : ''}
+          ${isUnlocked ? '<span class="dex-tag">✅ 已收集</span>' : '<span class="dex-tag">🔒 待解锁</span>'}
+        </div>
+        <p class="dex-bio">${isUnlocked ? mob.bioZh : this.findUnlockHint(mob.id)}</p>
+      `;
+    }
 
+    const pokeBtn = this.container.querySelector('#dex-poke-btn') as HTMLButtonElement | null;
+    if (pokeBtn) {
+      pokeBtn.disabled = !isUnlocked;
+    }
+
+    this.swapStageMob(this.selectedMob, isUnlocked);
+  }
+
+  private updateListUI(): void {
+    const tabsEl = this.container.querySelector('#dex-tabs');
+    const gridEl = this.container.querySelector('#dex-grid');
+    if (!tabsEl || !gridEl) return;
+
+    tabsEl.innerHTML = MOB_FACTIONS.map((f) => {
+      const count = getMobsByFaction(f.id).filter((m) => this.unlockedSet.has(m.id)).length;
+      const total = getMobsByFaction(f.id).length;
+      return `
+        <button class="tab-btn ${f.id === this.activeFaction ? 'active' : ''}" data-faction="${f.id}">
+          ${f.icon} ${f.labelZh} (${count}/${total})
+        </button>
+      `;
+    }).join('');
+
+    const factionMobs = getMobsByFaction(this.activeFaction);
+    gridEl.innerHTML = factionMobs
+      .map((m) => {
+        const open = this.unlockedSet.has(m.id);
+        return `
+          <button class="mob-card ${m.id === this.selectedMob ? 'selected' : ''} ${open ? '' : 'locked'}" data-mob="${m.id}">
+            <img class="pixel-art" src="${getMobPortraitDataUrl(m.id)}" alt="${m.nameZh}" />
+            <span class="mob-name">${open ? m.nameZh : '???'}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    tabsEl.querySelectorAll<HTMLButtonElement>('[data-faction]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.sound.play('ui_click');
+        this.activeFaction = btn.dataset.faction as MobFaction;
+        this.updateListUI();
+      });
+    });
+
+    gridEl.querySelectorAll<HTMLButtonElement>('[data-mob]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.sound.play('ui_click');
+        this.selectedMob = btn.dataset.mob as MobId;
+        this.updateSelectionUI();
+        // Update selected class without wiping scroll position
+        gridEl.querySelectorAll('.mob-card').forEach((card) => {
+          card.classList.toggle('selected', (card as HTMLElement).dataset.mob === this.selectedMob);
+        });
+      });
+    });
+  }
+
+  private swapStageMob(mobId: MobId, isUnlocked: boolean): void {
     if (this.currentRig) {
       this.pedestalGroup.remove(this.currentRig.root);
+      disposeObject3DResources(this.currentRig.root);
+      this.currentRig = null;
     }
-    const rig = buildMobRig(this.selectedMob, false);
+
+    const rig = buildMobRig(mobId, false);
     if (!isUnlocked) {
+      const silhouetteMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
       rig.root.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
-          obj.material = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+          obj.material = silhouetteMat;
         }
       });
     }
     this.pedestalGroup.add(rig.root);
     this.currentRig = rig;
 
-    // Fit camera to mob height cleanly (handles tiny bee up to 3-block Enderman & Dragon!)
-    const hBlocks = MOB_MAP[this.selectedMob].heightBlocks;
+    const hBlocks = MOB_MAP[mobId].heightBlocks;
     const dist = Math.max(3.2, hBlocks * 1.9 + 1.2);
     this.camera.position.set(0, hBlocks * 0.65 + 0.8, dist);
     this.camera.lookAt(0, hBlocks * 0.45, 0);
+  }
+
+  private mountStageOnce(stageEl: HTMLElement): void {
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
+    stageEl.appendChild(renderer.domElement);
+    this.renderer = renderer;
+
+    const syncSize = () => {
+      const w = Math.max(200, stageEl.clientWidth);
+      const h = Math.max(180, stageEl.clientHeight);
+      renderer.setSize(w, h, false);
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+    };
+    syncSize();
+    this.resizeObserver = new ResizeObserver(syncSize);
+    this.resizeObserver.observe(stageEl);
 
     const el = renderer.domElement;
     el.addEventListener('pointerdown', (e) => {
@@ -216,9 +257,11 @@ export class EncyclopediaView {
       this.rotY += (e.clientX - this.lastX) * 0.015;
       this.lastX = e.clientX;
     });
-    el.addEventListener('pointerup', () => {
+    const endDrag = () => {
       this.dragging = false;
-    });
+    };
+    el.addEventListener('pointerup', endDrag);
+    el.addEventListener('pointercancel', endDrag);
 
     let lastT = performance.now();
     const tick = (now: number) => {
@@ -258,15 +301,25 @@ export class EncyclopediaView {
     this.animFrameId = requestAnimationFrame(tick);
   }
 
-  private disposeRendererOnly(): void {
+  dispose(): void {
     cancelAnimationFrame(this.animFrameId);
+    if (this.bubbleTimer !== null) {
+      window.clearTimeout(this.bubbleTimer);
+      this.bubbleTimer = null;
+    }
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
+    if (this.currentRig) {
+      this.pedestalGroup.remove(this.currentRig.root);
+      disposeObject3DResources(this.currentRig.root);
+      this.currentRig = null;
+    }
     if (this.renderer) {
       this.renderer.dispose();
+      this.renderer.forceContextLoss();
       this.renderer = null;
     }
-  }
-
-  dispose(): void {
-    this.disposeRendererOnly();
   }
 }

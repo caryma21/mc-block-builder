@@ -297,6 +297,19 @@ export function getBlockMaterials(blockId: BlockId): THREE.Material | THREE.Mate
   const emissiveColor = isEmissive ? new THREE.Color(def.primaryColor) : new THREE.Color(0x000000);
   const emissiveIntensity = isEmissive ? 0.55 : 0;
 
+  // Graceful fallback in headless Node environments without DOM canvas
+  if (typeof document === 'undefined') {
+    const mat = new THREE.MeshLambertMaterial({
+      color: def.primaryColor,
+      transparent: def.transparent,
+      opacity: def.isWater ? 0.78 : def.isGlass || blockId === 'ice' ? 0.82 : 1,
+      emissive: emissiveColor,
+      emissiveIntensity,
+    });
+    materialCache.set(blockId, mat);
+    return mat;
+  }
+
   if (blockId === 'grass' || blockId === 'oak_log' || blockId === 'bookshelf') {
     const topTex = makeTexture(createBlockFaceCanvas(blockId, 'top'));
     const sideTex = makeTexture(createBlockFaceCanvas(blockId, 'side'));

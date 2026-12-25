@@ -112,18 +112,7 @@ function openSettingsModal(
 
   root.appendChild(backdrop);
 
-  const close = () => backdrop.remove();
-  backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) close();
-  });
-  backdrop.querySelector('#modal-close-btn')?.addEventListener('click', close);
-
-  backdrop.querySelector('#modal-sound-btn')?.addEventListener('click', () => {
-    callbacks.onToggleSound(!saveData.soundEnabled);
-    close();
-  });
-
-  // 2-second press-and-hold guard
+  // 2-second press-and-hold guard with pointer capture & cleanup
   const holdBtn = backdrop.querySelector('#parent-hold-btn') as HTMLButtonElement | null;
   const fill = backdrop.querySelector('#parent-hold-fill') as HTMLElement | null;
   let rafId = 0;
@@ -136,8 +125,23 @@ function openSettingsModal(
     if (fill) fill.style.width = '0%';
   };
 
+  const close = () => {
+    cancelHold();
+    backdrop.remove();
+  };
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) close();
+  });
+  backdrop.querySelector('#modal-close-btn')?.addEventListener('click', close);
+
+  backdrop.querySelector('#modal-sound-btn')?.addEventListener('click', () => {
+    callbacks.onToggleSound(!saveData.soundEnabled);
+    close();
+  });
+
   holdBtn?.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    holdBtn.setPointerCapture(e.pointerId);
     startMs = performance.now();
     const step = (now: number) => {
       const pct = Math.min(100, ((now - startMs) / HOLD_MS) * 100);
@@ -154,6 +158,5 @@ function openSettingsModal(
   });
 
   holdBtn?.addEventListener('pointerup', cancelHold);
-  holdBtn?.addEventListener('pointerleave', cancelHold);
   holdBtn?.addEventListener('pointercancel', cancelHold);
 }

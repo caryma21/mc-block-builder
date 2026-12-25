@@ -8,7 +8,12 @@ import { buildMobRig } from '../characters/mobBuilder';
 import type { GhostBlock } from '../levels/levelData';
 import { createBlockMesh } from './blockGeometry';
 import { updateWaterAnimation } from './blockTextures';
-import { computePlacementTarget, getTimeOfDayLighting } from './sceneHelpers';
+import {
+  computePlacementTarget,
+  computeThumbnailDimensions,
+  disposeObject3DResources,
+  getTimeOfDayLighting,
+} from './sceneHelpers';
 
 export interface SceneCallbacks {
   onTapPlace: (target: Vec3) => void;
@@ -25,6 +30,52 @@ interface Particle {
   vz: number;
   life: number;
   maxLife: number;
+}
+
+// Shared cached geometries & materials (prevents GPU leaks across rebuilds/particles)
+const overlayTileGeo = new THREE.PlaneGeometry(0.92, 0.92);
+const overlayLitMat = new THREE.MeshBasicMaterial({
+  color: 0xffe066,
+  transparent: true,
+  opacity: 0.38,
+  side: THREE.DoubleSide,
+});
+const overlayDarkMat = new THREE.MeshBasicMaterial({
+  color: 0x4f46e5,
+  transparent: true,
+  opacity: 0.25,
+  side: THREE.DoubleSide,
+});
+const ghostBoxGeo = new THREE.BoxGeometry(0.94, 0.94, 0.94);
+const ghostMatCache = new Map<string, THREE.MeshBasicMaterial>();
+const particleBoxGeo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+const particleMatCache = new Map<string, THREE.MeshBasicMaterial>();
+const portalSwirlMat = new THREE.MeshBasicMaterial({
+  color: 0xa855f7,
+  transparent: true,
+  opacity: 0.65,
+});
+
+function getGhostMat(colorHex: string): THREE.MeshBasicMaterial {
+  let mat = ghostMatCache.get(colorHex);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.38,
+    });
+    ghostMatCache.set(colorHex, mat);
+  }
+  return mat;
+}
+
+function getParticleMat(colorHex: string): THREE.MeshBasicMaterial {
+  let mat = particleMatCache.get(colorHex);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    particleMatCache.set(colorHex, mat);
+  }
+  return mat;
 }
 
 export class SceneManager {
@@ -68,9 +119,12 @@ export class SceneManager {
   private raycaster = new THREE.Raycaster();
   private particles: Particle[] = [];
   private animFrameId = 0;
+  private nightTestRafId = 0;
+  private disposed = false;
   private lastFrameTime = 0;
   private elapsedSec = 0;
   private resizeObserver: ResizeObserver | null = null;
+  private onContextMenu = (e: Event) => e.preventDefault();
 
   constructor(callbacks: SceneCallbacks) {
     this.callbacks = callbacks;
@@ -98,7 +152,6 @@ export class SceneManager {
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
 
-    // Translucent white wireframe preview cube
     const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.03, 1.03, 1.03));
     this.previewMesh = new THREE.LineSegments(
       edges,
@@ -125,6 +178,7 @@ export class SceneManager {
   }
 
   mount(container: HTMLElement): void {
+    this.disposed = false;
     this.container = container;
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -152,14 +206,16 @@ export class SceneManager {
     el.addEventListener('pointerup', this.onPointerUp);
     el.addEventListener('pointercancel', this.onPointerCancel);
     el.addEventListener('wheel', this.onWheel, { passive: false });
-    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('contextmenu', this.onContextMenu);
 
     this.lastFrameTime = performance.now();
     this.loop(this.lastFrameTime);
   }
 
   dispose(): void {
+    this.disposed = true;
     cancelAnimationFrame(this.animFrameId);
+    cancelAnimationFrame(this.nightTestRafId);
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
       this.resizeObserver = null;
@@ -171,7 +227,9 @@ export class SceneManager {
       el.removeEventListener('pointerup', this.onPointerUp);
       el.removeEventListener('pointercancel', this.onPointerCancel);
       el.removeEventListener('wheel', this.onWheel);
+      el.removeEventListener('contextmenu', this.onContextMenu);
       this.renderer.dispose();
+      this.renderer.forceContextLoss();
       this.renderer = null;
     }
     this.mobController.clear();
@@ -281,24 +339,10 @@ export class SceneManager {
     if (!this.torchOverlayEnabled || !this.grid) return;
 
     const lights = this.grid.entries().filter((e) => BLOCK_MAP[e.blockId].lightRadius > 0);
-    const tileGeo = new THREE.PlaneGeometry(0.92, 0.92);
-    const litMat = new THREE.MeshBasicMaterial({
-      color: 0xffe066,
-      transparent: true,
-      opacity: 0.38,
-      side: THREE.DoubleSide,
-    });
-    const darkMat = new THREE.MeshBasicMaterial({
-      color: 0x4f46e5,
-      transparent: true,
-      opacity: 0.25,
-      side: THREE.DoubleSide,
-    });
-
     for (let x = 1; x <= this.grid.sizeX - 2; x++) {
       for (let z = 1; z <= this.grid.sizeZ - 2; z++) {
         const isLit = lights.some((l) => Math.hypot(l.x - x, l.z - z) <= 3.01);
-        const tile = new THREE.Mesh(tileGeo, isLit ? litMat : darkMat);
+        const tile = new THREE.Mesh(overlayTileGeo, isLit ? overlayLitMat : overlayDarkMat);
         tile.rotation.x = -Math.PI / 2;
         tile.position.set(x, 0.52, z);
         this.torchOverlayGroup.add(tile);
@@ -307,6 +351,9 @@ export class SceneManager {
   }
 
   private updatePortalEffect(): void {
+    for (const child of this.portalGroup.children) {
+      if (child instanceof THREE.Mesh) child.geometry.dispose();
+    }
     this.portalGroup.clear();
     if (!this.portalOrigin || !this.grid) return;
 
@@ -327,13 +374,9 @@ export class SceneManager {
 
     const swirl = new THREE.Mesh(
       new THREE.BoxGeometry(axis === 'x' ? 2 : 0.16, 3, axis === 'z' ? 2 : 0.16),
-      new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.65 }),
+      portalSwirlMat,
     );
-    swirl.position.set(
-      axis === 'x' ? ox + 1.5 : ox,
-      oy + 2,
-      axis === 'z' ? oz + 1.5 : oz,
-    );
+    swirl.position.set(axis === 'x' ? ox + 1.5 : ox, oy + 2, axis === 'z' ? oz + 1.5 : oz);
     this.portalGroup.add(swirl);
   }
 
@@ -342,27 +385,23 @@ export class SceneManager {
     this.ghostGroup.visible = visible;
     if (!visible) return;
 
-    const geo = new THREE.BoxGeometry(0.94, 0.94, 0.94);
     for (const b of blocks) {
       const def = BLOCK_MAP[b.blockId];
-      const mat = new THREE.MeshBasicMaterial({
-        color: def.primaryColor,
-        transparent: true,
-        opacity: 0.38,
-        wireframe: false,
-      });
-      const m = new THREE.Mesh(geo, mat);
+      const m = new THREE.Mesh(ghostBoxGeo, getGhostMat(def.primaryColor));
       m.position.set(b.x, b.y, b.z);
       this.ghostGroup.add(m);
     }
   }
 
   spawnBreakParticles(x: number, y: number, z: number, colorHex: string): void {
-    const geo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
-    const mat = new THREE.MeshLambertMaterial({ color: colorHex });
+    const mat = getParticleMat(colorHex);
     for (let i = 0; i < 8; i++) {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x + (Math.random() - 0.5) * 0.5, y + (Math.random() - 0.5) * 0.5, z + (Math.random() - 0.5) * 0.5);
+      const m = new THREE.Mesh(particleBoxGeo, mat);
+      m.position.set(
+        x + (Math.random() - 0.5) * 0.5,
+        y + (Math.random() - 0.5) * 0.5,
+        z + (Math.random() - 0.5) * 0.5,
+      );
       this.fxGroup.add(m);
       this.particles.push({
         mesh: m,
@@ -377,14 +416,14 @@ export class SceneManager {
 
   spawnFireworks(): void {
     const colors = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#c084fc', '#ff8fab'];
-    const geo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
+    const cx = this.grid ? (this.grid.sizeX - 1) / 2 : this.target.x;
+    const cz = this.grid ? (this.grid.sizeZ - 1) / 2 : this.target.z;
     for (let burst = 0; burst < 3; burst++) {
-      const bx = this.target.x + (burst - 1) * 3.5;
+      const bx = cx + (burst - 1) * 3.5;
       const by = 6.5 + (burst % 2) * 1.5;
-      const bz = this.target.z + (burst === 1 ? -1.5 : 1.5);
+      const bz = cz + (burst === 1 ? -1.5 : 1.5);
       for (let i = 0; i < 20; i++) {
-        const mat = new THREE.MeshBasicMaterial({ color: colors[(i + burst) % colors.length] });
-        const m = new THREE.Mesh(geo, mat);
+        const m = new THREE.Mesh(particleBoxGeo, getParticleMat(colors[(i + burst) % colors.length]));
         m.position.set(bx, by, bz);
         this.fxGroup.add(m);
         const ang = Math.random() * Math.PI * 2;
@@ -403,16 +442,20 @@ export class SceneManager {
   }
 
   async playNightTestAnimation(mobs: MobId[], passed: boolean): Promise<void> {
+    if (this.disposed) return;
     const prevTime = this.timeOfDay;
     this.setTimeOfDay('night');
 
     const tempGroup = new THREE.Group();
     this.scene.add(tempGroup);
 
+    const cx = this.grid ? (this.grid.sizeX - 1) / 2 : this.target.x;
+    const cz = this.grid ? (this.grid.sizeZ - 1) / 2 : this.target.z;
+
     const actors = mobs.map((mobId, idx) => {
       const rig = buildMobRig(mobId, false);
-      const startX = this.target.x + (idx - (mobs.length - 1) / 2) * 2.5;
-      const startZ = this.target.z + 5.2;
+      const startX = cx + (idx - (mobs.length - 1) / 2) * 2.5;
+      const startZ = cz + 4.8;
       rig.root.position.set(startX, 0.5, startZ);
       rig.root.rotation.y = Math.PI;
       tempGroup.add(rig.root);
@@ -422,16 +465,23 @@ export class SceneManager {
     await new Promise<void>((resolve) => {
       const startMs = performance.now();
       const durationMs = 1500;
+      const cleanup = () => {
+        this.scene.remove(tempGroup);
+        disposeObject3DResources(tempGroup);
+      };
       const step = () => {
+        if (this.disposed) {
+          cleanup();
+          resolve();
+          return;
+        }
         const t = Math.min(1, (performance.now() - startMs) / durationMs);
         for (const a of actors) {
           if (t < 0.55) {
-            // Walk up to check the house
             const p = t / 0.55;
             a.rig.root.position.z = a.startZ - p * 2.2;
             a.rig.root.position.y = 0.5 + Math.abs(Math.sin(p * Math.PI * 4)) * 0.15;
           } else {
-            // React: if passed, bounce back & turn around defeated; if failed, cheeky hop!
             const p = (t - 0.55) / 0.45;
             if (passed) {
               a.rig.root.rotation.y = 0;
@@ -443,16 +493,16 @@ export class SceneManager {
           }
         }
         if (t < 1) {
-          requestAnimationFrame(step);
+          this.nightTestRafId = requestAnimationFrame(step);
         } else {
-          this.scene.remove(tempGroup);
-          if (!passed) {
+          cleanup();
+          if (!passed && !this.disposed) {
             this.setTimeOfDay(prevTime);
           }
           resolve();
         }
       };
-      requestAnimationFrame(step);
+      this.nightTestRafId = requestAnimationFrame(step);
     });
   }
 
@@ -464,6 +514,31 @@ export class SceneManager {
     this.ghostGroup.visible = false;
     this.renderer.render(this.scene, this.camera);
     const dataUrl = this.renderer.domElement.toDataURL('image/png');
+    this.previewMesh.visible = prevPreview;
+    this.ghostGroup.visible = prevGhost;
+    return dataUrl;
+  }
+
+  captureThumbnailDataUrl(maxWidth = 240): string {
+    if (!this.renderer) return '';
+    const prevPreview = this.previewMesh.visible;
+    const prevGhost = this.ghostGroup.visible;
+    this.previewMesh.visible = false;
+    this.ghostGroup.visible = false;
+    this.renderer.render(this.scene, this.camera);
+
+    const src = this.renderer.domElement;
+    const { width, height } = computeThumbnailDimensions(src.width, src.height, maxWidth);
+    const thumbCanvas = document.createElement('canvas');
+    thumbCanvas.width = width;
+    thumbCanvas.height = height;
+    const ctx = thumbCanvas.getContext('2d');
+    let dataUrl = '';
+    if (ctx) {
+      ctx.drawImage(src, 0, 0, width, height);
+      dataUrl = thumbCanvas.toDataURL('image/jpeg', 0.65);
+    }
+
     this.previewMesh.visible = prevPreview;
     this.ghostGroup.visible = prevGhost;
     return dataUrl;
@@ -487,7 +562,9 @@ export class SceneManager {
       const voxel = hit.object.userData.voxel as Vec3 | undefined;
       if (!voxel) continue;
       if (this.sliceY !== null && voxel.y > this.sliceY) continue;
-      const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+      const normal = hit.face
+        ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
+        : new THREE.Vector3(0, 1, 0);
       return {
         cell: { x: voxel.x, y: voxel.y, z: voxel.z },
         normal: { x: Math.round(normal.x), y: Math.round(normal.y), z: Math.round(normal.z) },
@@ -536,7 +613,6 @@ export class SceneManager {
   private commitTapAt(clientX: number, clientY: number): void {
     this.previewMesh.visible = false;
 
-    // Check tapping an existing mob first (poke/interact!)
     const mobHit = this.raycastMob(clientX, clientY);
     if (mobHit) {
       this.callbacks.onTapExistingMob(mobHit.actorId, mobHit.mobId);
@@ -551,7 +627,6 @@ export class SceneManager {
       return;
     }
 
-    // Clicking an existing door in place mode toggles it open/closed!
     if (this.toolMode === 'place' && this.grid) {
       const existing = this.grid.get(hit.cell.x, hit.cell.y, hit.cell.z);
       if (existing?.blockId === 'oak_door') {
@@ -589,7 +664,6 @@ export class SceneManager {
   };
 
   private onPointerMove = (e: PointerEvent): void => {
-    // Desktop hover preview when no pointer pressed
     if (e.buttons === 0 && e.pointerType === 'mouse' && this.touchSM.getPhase() === 'idle') {
       this.updatePreviewAt(e.clientX, e.clientY);
       return;
@@ -618,7 +692,6 @@ export class SceneManager {
           const delta = dist - this.lastPinchDist;
           this.radius = Math.max(7, Math.min(30, this.radius - delta * 0.04));
         }
-        // Two-finger pan
         const panDx = (mid.x - this.lastPinchMid.x) * 0.02;
         const panDy = (mid.y - this.lastPinchMid.y) * 0.02;
         const right = new THREE.Vector3(Math.cos(this.theta), 0, -Math.sin(this.theta));
@@ -657,12 +730,12 @@ export class SceneManager {
   };
 
   private loop = (now: number): void => {
+    if (this.disposed) return;
     this.animFrameId = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
     this.lastFrameTime = now;
     this.elapsedSec += dt;
 
-    // Check hold-preview transition
     const tickAction = this.touchSM.tick(now);
     if (tickAction.type === 'preview') {
       this.updatePreviewAt(tickAction.x, tickAction.y);
@@ -671,7 +744,6 @@ export class SceneManager {
     updateWaterAnimation(this.elapsedSec);
     this.mobController.update(dt, this.grid ?? undefined);
 
-    // Subtle torch flame flicker
     this.voxelGroup.traverse((obj) => {
       if (obj.userData.isFlame) {
         const s = 0.92 + Math.sin(this.elapsedSec * 12 + obj.id) * 0.14;
@@ -679,7 +751,6 @@ export class SceneManager {
       }
     });
 
-    // Update particles
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
