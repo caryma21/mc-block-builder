@@ -1347,6 +1347,85 @@ button:disabled {
   padding: 8px 12px;
 }
 
+.rail-btn.kirby-hero {
+  background: linear-gradient(135deg, #ec4899 0%, #f472b6 100%);
+  color: #fff;
+  border-color: #fbcfe8;
+}
+
+.rail-btn.kirby-hero.active {
+  background: linear-gradient(135deg, #db2777 0%, #f59e0b 100%);
+  border-color: #fef08a;
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.55);
+}
+
+.kirby-dock {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 4px 6px;
+}
+
+.kirby-dock-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 210px;
+}
+
+.kirby-dock-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  border: 3px solid #f472b6;
+  background: #fff1f2;
+  flex-shrink: 0;
+}
+
+.kirby-dock-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.kirby-dock-text strong {
+  font-size: 14px;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(15, 23, 42, 0.6);
+}
+
+.kirby-dock-text span {
+  font-size: 12px;
+  color: #fce7f3;
+  line-height: 1.35;
+}
+
+.kirby-dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.kirby-btn-inhale {
+  min-height: 42px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  background: linear-gradient(135deg, #ec4899 0%, #db2777 100%);
+}
+
+.kirby-btn-skill {
+  min-height: 42px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  background: linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
+}
+
 /* Portrait iPad & narrow screens */
 @media (max-width: 820px) {
   .home-cards {

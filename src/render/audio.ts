@@ -12,6 +12,9 @@ export type SoundKind =
   | 'victory'
   | 'gentle_fail'
   | 'firework'
+  | 'kirby_inhale'
+  | 'kirby_transform'
+  | 'kirby_spit'
   | 'ui_click'
   | `mob_${MobSoundType}`;
 
@@ -178,6 +181,21 @@ export class SoundEngine {
         this.tone(420, 1100, 0.2, 'sine', 0.09, 0);
         this.noise(0.28, 0.12, 0.18);
         this.tone(920, 1380, 0.18, 'triangle', 0.1, 0.22);
+        break;
+      case 'kirby_inhale':
+        this.noise(0.42, 0.14, 0);
+        this.tone(240, 880, 0.42, 'sine', 0.14, 0);
+        this.tone(360, 1120, 0.35, 'triangle', 0.09, 0.06);
+        break;
+      case 'kirby_transform':
+        this.tone(523.25, 523.25, 0.09, 'triangle', 0.16, 0);
+        this.tone(659.25, 659.25, 0.09, 'triangle', 0.16, 0.08);
+        this.tone(783.99, 783.99, 0.09, 'triangle', 0.16, 0.16);
+        this.tone(1046.5, 1318.5, 0.28, 'sine', 0.18, 0.24);
+        break;
+      case 'kirby_spit':
+        this.tone(620, 260, 0.14, 'sine', 0.15, 0);
+        this.tone(440, 740, 0.14, 'triangle', 0.12, 0.09);
         break;
       case 'mob_creeper':
         this.noise(0.32, 0.12);

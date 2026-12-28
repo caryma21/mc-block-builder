@@ -37,7 +37,7 @@ export function renderHomeScreen(
       <div class="home-hero">
         <div class="home-mascots">${mascots}</div>
         <h1 class="home-title">我的世界：Cyan的方块小镇</h1>
-        <p class="home-subtitle">可自由扩容至 200×200 的开放大世界！搭积木、盖城堡、玩转苦力怕/末影人与星之卡比家族！</p>
+        <p class="home-subtitle">⭐ 星之卡比当主角！吃掉任意角色变身获得专属超能力，还能自由建房、扩容到 200×200！</p>
       </div>
 
       <div class="home-cards">
@@ -50,8 +50,8 @@ export function renderHomeScreen(
 
         <button class="mode-card sandbox" id="btn-sandbox">
           <div class="mode-icon">🧱</div>
-          <h2>自由搭积木家园</h2>
-          <p>支持自定义大小与地面扩容 + 35 种积木家居 + 全 42 位角色与武器装备 + 地标传送！</p>
+          <h2>⭐ 卡比主角自由世界</h2>
+          <p>操控主角卡比吸入 42 位角色变身放超能力 + 自由建房扩地 + 35 种积木家居！</p>
           <span class="mode-stat">支持 6 个作品存档 + 拍照</span>
         </button>
 

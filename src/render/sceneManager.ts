@@ -5,6 +5,7 @@ import type { MobId, TimeOfDay, ToolMode, Vec3 } from '../core/types';
 import type { VoxelEntry, VoxelGrid } from '../core/voxelGrid';
 import { MobController } from '../characters/mobController';
 import { buildMobRig } from '../characters/mobBuilder';
+import type { KirbyAbilityDef } from '../characters/kirbyCopySystem';
 import type { GhostBlock } from '../levels/levelData';
 import { createBlockMesh } from './blockGeometry';
 import { getBlockMaterials, updateWaterAnimation } from './blockTextures';
@@ -22,6 +23,8 @@ export interface SceneCallbacks {
   onTapDoor: (cell: Vec3) => void;
   onTapPlaceMob: (cell: Vec3) => void;
   onTapExistingMob: (actorId: string, mobId: MobId) => void;
+  onTapKirbyGround?: (cell: Vec3) => void;
+  onHeroInhaleComplete?: (evt: { eatenMobId: MobId; ability: KirbyAbilityDef; x: number; y: number; z: number }) => void;
 }
 
 interface Particle {
@@ -515,6 +518,24 @@ export class SceneManager {
     }
   }
 
+  spawnAbilityParticles(x: number, y: number, z: number, colors: string[], count = 22, upward = 3.2): void {
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(particleBoxGeo, getParticleMat(colors[i % colors.length]));
+      m.position.set(x + (Math.random() - 0.5) * 0.7, y + 0.5 + Math.random() * 0.6, z + (Math.random() - 0.5) * 0.7);
+      this.fxGroup.add(m);
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 2.2 + Math.random() * 4.2;
+      this.particles.push({
+        mesh: m,
+        vx: Math.cos(ang) * spd,
+        vy: upward * (0.4 + Math.random() * 0.8),
+        vz: Math.sin(ang) * spd,
+        life: 0.75 + Math.random() * 0.35,
+        maxLife: 1.0,
+      });
+    }
+  }
+
   spawnFireworks(): void {
     const colors = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#c084fc', '#ff8fab'];
     const cx = this.target.x;
@@ -713,6 +734,12 @@ export class SceneManager {
       this.previewMesh.visible = false;
       return;
     }
+    if (this.toolMode === 'kirby') {
+      this.previewMesh.position.set(hit.cell.x, hit.cell.y + 1, hit.cell.z);
+      (this.previewMesh.material as THREE.LineBasicMaterial).color.setHex(0xff70a6);
+      this.previewMesh.visible = true;
+      return;
+    }
     if (this.toolMode === 'place' || this.toolMode === 'mob') {
       const target = computePlacementTarget(hit.cell, hit.normal, this.sliceY);
       if (!target || (this.grid && !this.grid.inBounds(target.x, target.y, target.z))) {
@@ -744,6 +771,11 @@ export class SceneManager {
 
     const hit = this.raycastVoxel(clientX, clientY);
     if (!hit) return;
+
+    if (this.toolMode === 'kirby') {
+      this.callbacks.onTapKirbyGround?.(hit.cell);
+      return;
+    }
 
     if (this.toolMode === 'break') {
       this.callbacks.onTapBreak(hit.cell);
@@ -870,29 +902,31 @@ export class SceneManager {
     this.lastFrameTime = now;
     this.elapsedSec += dt;
 
-    // Smooth WASD / arrow key exploration across the 100x100 continent on desktop
+    // Smooth WASD / arrow key exploration (steers Hero Kirby in kirby mode, or camera otherwise!)
     if (this.keysDown.size > 0) {
-      const moveSpeed = Math.max(12, this.radius * 0.65) * dt;
       const right = new THREE.Vector3(Math.cos(this.theta), 0, -Math.sin(this.theta));
       const forward = new THREE.Vector3(-Math.sin(this.theta), 0, -Math.cos(this.theta));
-      let moved = false;
-      if (this.keysDown.has('w') || this.keysDown.has('arrowup')) {
-        this.target.addScaledVector(forward, moveSpeed);
-        moved = true;
+      const moveVec = new THREE.Vector3();
+      if (this.keysDown.has('w') || this.keysDown.has('arrowup')) moveVec.add(forward);
+      if (this.keysDown.has('s') || this.keysDown.has('arrowdown')) moveVec.sub(forward);
+      if (this.keysDown.has('d') || this.keysDown.has('arrowright')) moveVec.add(right);
+      if (this.keysDown.has('a') || this.keysDown.has('arrowleft')) moveVec.sub(right);
+
+      if (moveVec.lengthSq() > 0.001) {
+        moveVec.normalize();
+        const hero = this.toolMode === 'kirby' ? this.mobController.getHeroKirby() : undefined;
+        if (hero && this.grid) {
+          const step = 7.5 * dt;
+          this.mobController.commandHeroMoveTo(hero.x + moveVec.x * step * 2.2, hero.z + moveVec.z * step * 2.2, this.grid);
+          this.target.x += (hero.x - this.target.x) * Math.min(1, dt * 6);
+          this.target.z += (hero.z - this.target.z) * Math.min(1, dt * 6);
+          this.updateCamera();
+        } else {
+          const moveSpeed = Math.max(12, this.radius * 0.65) * dt;
+          this.target.addScaledVector(moveVec, moveSpeed);
+          this.updateCamera();
+        }
       }
-      if (this.keysDown.has('s') || this.keysDown.has('arrowdown')) {
-        this.target.addScaledVector(forward, -moveSpeed);
-        moved = true;
-      }
-      if (this.keysDown.has('d') || this.keysDown.has('arrowright')) {
-        this.target.addScaledVector(right, moveSpeed);
-        moved = true;
-      }
-      if (this.keysDown.has('a') || this.keysDown.has('arrowleft')) {
-        this.target.addScaledVector(right, -moveSpeed);
-        moved = true;
-      }
-      if (moved) this.updateCamera();
     }
 
     const tickAction = this.touchSM.tick(now);
@@ -901,7 +935,12 @@ export class SceneManager {
     }
 
     updateWaterAnimation(this.elapsedSec);
-    this.mobController.update(dt, this.grid ?? undefined);
+    const mobEvents = this.mobController.update(dt, this.grid ?? undefined);
+    if (mobEvents.completedInhale) {
+      const ev = mobEvents.completedInhale;
+      this.spawnAbilityParticles(ev.x, ev.y, ev.z, ['#ff70a6', '#facc15', ev.ability.auraColor, '#38bdf8'], 32, 4.5);
+      this.callbacks.onHeroInhaleComplete?.(ev);
+    }
 
     this.voxelGroup.traverse((obj) => {
       if (obj.userData.isFlame) {

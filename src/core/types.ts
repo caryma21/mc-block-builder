@@ -181,13 +181,16 @@ export interface PlacedMob {
   y: number;
   z: number;
   heldItem?: ItemId;
+  isHero?: boolean;
+  copiedAbility?: string;
+  eatenMobId?: MobId;
 }
 
 export type BiomeId = 'grass' | 'snow' | 'cherry' | 'island';
 
 export type TimeOfDay = 'day' | 'dusk' | 'night';
 
-export type ToolMode = 'place' | 'break' | 'mob' | 'equip';
+export type ToolMode = 'place' | 'break' | 'mob' | 'equip' | 'kirby';
 
 export type LevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 

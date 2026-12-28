@@ -1,4 +1,5 @@
 import { BLOCK_MAP } from './blocks';
+import { isValidKirbyAbilityId } from '../characters/kirbyCopySystem';
 import { MOB_MAP } from '../characters/roster';
 import { ITEM_GUIDE_MAP, type ItemId } from '../items/itemGuide';
 import type {
@@ -125,7 +126,19 @@ function sanitizeSlot(candidate: unknown, index: number): SandboxSlot | null {
         typeof m.z === 'number'
       ) {
         const heldItem = isValidItemId(m.heldItem) ? m.heldItem : undefined;
-        mobs.push(heldItem ? { id: m.id, mobId: m.mobId, x: m.x, y: m.y, z: m.z, heldItem } : { id: m.id, mobId: m.mobId, x: m.x, y: m.y, z: m.z });
+        const copiedAbility = isValidKirbyAbilityId(m.copiedAbility) ? m.copiedAbility : undefined;
+        const eatenMobId = isValidMobId(m.eatenMobId) ? m.eatenMobId : undefined;
+        mobs.push({
+          id: m.id,
+          mobId: m.mobId,
+          x: m.x,
+          y: m.y,
+          z: m.z,
+          ...(heldItem ? { heldItem } : {}),
+          ...(m.isHero ? { isHero: true } : {}),
+          ...(copiedAbility ? { copiedAbility } : {}),
+          ...(eatenMobId ? { eatenMobId } : {}),
+        });
       }
     }
   }

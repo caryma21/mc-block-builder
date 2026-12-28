@@ -3,6 +3,7 @@ import type { MobDef, MobId } from '../core/types';
 import { buildItemRig } from '../items/itemBuilder';
 import type { ItemId } from '../items/itemGuide';
 import { disposeObject3DResources } from '../render/sceneHelpers';
+import { KIRBY_ABILITY_MAP, type KirbyAbilityId } from './kirbyCopySystem';
 import { MOB_MAP } from './roster';
 import { getMobFaceTexture } from './mobTextures';
 
@@ -12,6 +13,8 @@ export interface MobRig {
   limbs: THREE.Object3D[];
   wings?: THREE.Object3D[];
   orbitals?: THREE.Object3D[];
+  inhaleMouth?: THREE.Object3D;
+  heroHalo?: THREE.Object3D;
   handAnchor: THREE.Group;
   heldItem?: ItemId;
   mobId: MobId;
@@ -655,5 +658,181 @@ export function buildMobRig(mobId: MobId, headless = false): MobRig {
       break;
   }
   rig.root.userData.mobId = mobId;
+  return rig;
+}
+
+export function buildKirbyHeroRig(abilityId: KirbyAbilityId | null, headless = false): MobRig {
+  const ability = abilityId ? KIRBY_ABILITY_MAP[abilityId] : null;
+  const baseMob = MOB_MAP[ability ? ability.baseMobVisual : 'kirby'];
+  const effectiveMob: MobDef = ability
+    ? {
+        ...baseMob,
+        palette: {
+          ...baseMob.palette,
+          body: ability.bodyColor,
+          accent: ability.accentColor,
+        },
+      }
+    : baseMob;
+
+  const rig = buildKirby(effectiveMob, headless);
+  const root = rig.root;
+  const yBase = effectiveMob.id === 'kirby_star' ? 0.34 : 0;
+
+  // Golden protagonist star halo under Hero Kirby's feet!
+  const haloGroup = new THREE.Group();
+  const haloColor = ability ? ability.auraColor : '#facc15';
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2;
+    const dot = makeBox(0.18, 0.05, 0.18, haloColor, { emissive: haloColor });
+    dot.position.set(Math.cos(ang) * 0.72, 0.05, Math.sin(ang) * 0.72);
+    haloGroup.add(dot);
+  }
+  root.add(haloGroup);
+  rig.heroHalo = haloGroup;
+
+  // Wide-open inhale mouth (hidden until Kirby starts inhaling!)
+  const mouthGroup = new THREE.Group();
+  const mouthDark = makeBox(0.52, 0.46, 0.14, '#7f1d1d', { emissive: '#ef4444' });
+  mouthDark.position.set(0, yBase + 0.54, 0.44);
+  const swirlRing = makeBox(0.7, 0.62, 0.06, '#fff1f2', { transparent: true, opacity: 0.72, emissive: '#fbcfe8' });
+  swirlRing.position.set(0, yBase + 0.54, 0.54);
+  mouthGroup.add(mouthDark, swirlRing);
+  mouthGroup.visible = false;
+  root.add(mouthGroup);
+  rig.inhaleMouth = mouthGroup;
+
+  // Signature 3D copy-ability costume additions!
+  if (!ability) {
+    // Little golden protagonist star crown on default Hero Kirby
+    const crown = makeBox(0.28, 0.16, 0.28, '#facc15', { emissive: '#f59e0b' });
+    crown.position.set(0, yBase + 1.12, 0);
+    crown.rotation.y = Math.PI / 4;
+    root.add(crown);
+  } else {
+    const orbitals = rig.orbitals ? [...rig.orbitals] : [];
+    const wings: THREE.Object3D[] = [];
+
+    if (ability.id === 'dragon') {
+      // Dragon horns + articulated black/purple wings!
+      const hornL = makeBox(0.14, 0.28, 0.14, '#4c1d95', { emissive: '#a855f7' });
+      hornL.position.set(-0.28, yBase + 1.16, -0.05);
+      const hornR = makeBox(0.14, 0.28, 0.14, '#4c1d95', { emissive: '#a855f7' });
+      hornR.position.set(0.28, yBase + 1.16, -0.05);
+      const wingL = new THREE.Group();
+      wingL.position.set(-0.44, yBase + 0.78, -0.2);
+      const wingLMesh = makeBox(0.95, 0.08, 0.65, '#312e81', { emissive: '#7c3aed' });
+      wingLMesh.position.set(-0.48, 0, -0.06);
+      wingL.add(wingLMesh);
+      const wingR = new THREE.Group();
+      wingR.position.set(0.44, yBase + 0.78, -0.2);
+      const wingRMesh = makeBox(0.95, 0.08, 0.65, '#312e81', { emissive: '#7c3aed' });
+      wingRMesh.position.set(0.48, 0, -0.06);
+      wingR.add(wingRMesh);
+      root.add(hornL, hornR, wingL, wingR);
+      wings.push(wingL, wingR);
+    } else if (ability.id === 'fire') {
+      // Flame crown + 4 orbiting blaze rods!
+      const flame1 = makeBox(0.54, 0.34, 0.54, '#f97316', { emissive: '#ef4444' });
+      flame1.position.set(0, yBase + 1.18, 0);
+      const flame2 = makeBox(0.28, 0.28, 0.28, '#fde047', { emissive: '#facc15' });
+      flame2.position.set(0, yBase + 1.42, 0);
+      root.add(flame1, flame2);
+      for (let i = 0; i < 4; i++) {
+        const rod = makeBox(0.12, 0.42, 0.12, '#facc15', { emissive: '#f97316' });
+        const ang = (i / 4) * Math.PI * 2;
+        rod.position.set(Math.cos(ang) * 0.68, yBase + 0.72, Math.sin(ang) * 0.68);
+        root.add(rod);
+        orbitals.push(rod);
+      }
+    } else if (ability.id === 'ice') {
+      // Crystalline ice crown!
+      const brim = makeBox(0.84, 0.16, 0.84, '#bae6fd', { emissive: '#38bdf8' });
+      brim.position.set(0, yBase + 1.08, 0);
+      for (const sx of [-0.26, 0, 0.26]) {
+        const spike = makeBox(0.14, 0.32, 0.14, '#e0f2fe', { emissive: '#38bdf8' });
+        spike.position.set(sx, yBase + 1.28, 0.18);
+        root.add(spike);
+      }
+      root.add(brim);
+    } else if (ability.id === 'sword' || ability.id === 'archer') {
+      // Classic Link-style Kirby knight/archer cap!
+      const capColor = ability.id === 'sword' ? '#2563eb' : '#16a34a';
+      const bandColor = '#facc15';
+      const band = makeBox(0.92, 0.14, 0.92, bandColor, { emissive: '#f59e0b' });
+      band.position.set(0, yBase + 1.04, 0);
+      const cone = makeBox(0.62, 0.34, 0.72, capColor);
+      cone.position.set(0, yBase + 1.24, -0.1);
+      const tail = makeBox(0.32, 0.24, 0.42, capColor);
+      tail.position.set(0, yBase + 1.18, -0.52);
+      root.add(band, cone, tail);
+    } else if (ability.id === 'giant') {
+      // Metallic Iron-Golem shoulder pads & crown!
+      const padL = makeBox(0.32, 0.26, 0.42, '#cbd5e1');
+      padL.position.set(-0.56, yBase + 0.92, 0);
+      const padR = makeBox(0.32, 0.26, 0.42, '#cbd5e1');
+      padR.position.set(0.56, yBase + 0.92, 0);
+      const crest = makeBox(0.46, 0.22, 0.46, '#facc15', { emissive: '#f59e0b' });
+      crest.position.set(0, yBase + 1.14, 0);
+      root.add(padL, padR, crest);
+    } else if (ability.id === 'speed') {
+      // Cute perked animal ears!
+      const earL = makeBox(0.2, 0.32, 0.18, '#f59e0b');
+      earL.position.set(-0.28, yBase + 1.18, 0.08);
+      const earR = makeBox(0.2, 0.32, 0.18, '#f59e0b');
+      earR.position.set(0.28, yBase + 1.18, 0.08);
+      root.add(earL, earR);
+    } else if (ability.id === 'fly_nature') {
+      // Translucent fairy wings + pink flower crown!
+      const wingL = new THREE.Group();
+      wingL.position.set(-0.4, yBase + 0.78, -0.24);
+      const wingLMesh = makeBox(0.68, 0.06, 0.48, '#e0f2fe', { transparent: true, opacity: 0.72, emissive: '#bae6fd' });
+      wingLMesh.position.set(-0.34, 0, 0);
+      wingL.add(wingLMesh);
+      const wingR = new THREE.Group();
+      wingR.position.set(0.4, yBase + 0.78, -0.24);
+      const wingRMesh = makeBox(0.68, 0.06, 0.48, '#e0f2fe', { transparent: true, opacity: 0.72, emissive: '#bae6fd' });
+      wingRMesh.position.set(0.34, 0, 0);
+      wingR.add(wingRMesh);
+      const flower = makeBox(0.32, 0.16, 0.32, '#f472b6', { emissive: '#fb7185' });
+      flower.position.set(0, yBase + 1.12, 0.12);
+      root.add(wingL, wingR, flower);
+      wings.push(wingL, wingR);
+    } else if (ability.id === 'magic') {
+      // Pointy purple wizard/witch hat!
+      const brim = makeBox(1.12, 0.1, 1.12, '#6d28d9');
+      brim.position.set(0, yBase + 1.06, 0);
+      const mid = makeBox(0.66, 0.34, 0.66, '#7c3aed');
+      mid.position.set(0, yBase + 1.28, -0.04);
+      const tip = makeBox(0.34, 0.32, 0.34, '#a855f7', { emissive: '#c084fc' });
+      tip.position.set(0, yBase + 1.54, -0.1);
+      root.add(brim, mid, tip);
+    } else if (ability.id === 'bounce') {
+      // Bouncy jelly slime crown!
+      const jelly = makeBox(0.72, 0.28, 0.72, '#4ade80', { transparent: true, opacity: 0.75, emissive: '#22c55e' });
+      jelly.position.set(0, yBase + 1.14, 0);
+      root.add(jelly);
+    } else if (ability.id === 'hypernova') {
+      // 6 Rainbow stars orbiting Warp Star Kirby!
+      const rainbow = ['#ff595e', '#ffca3a', '#8ac926', '#38bdf8', '#c084fc', '#ff8fab'];
+      for (let i = 0; i < 6; i++) {
+        const star = makeBox(0.18, 0.18, 0.18, rainbow[i], { emissive: rainbow[i] });
+        const ang = (i / 6) * Math.PI * 2;
+        star.position.set(Math.cos(ang) * 0.72, yBase + 0.92, Math.sin(ang) * 0.72);
+        root.add(star);
+        orbitals.push(star);
+      }
+    }
+
+    if (orbitals.length > 0) rig.orbitals = orbitals;
+    if (wings.length > 0) rig.wings = wings;
+    if (ability.heldItem) {
+      attachHeldItemToRig(rig, ability.heldItem, headless);
+    }
+    root.scale.setScalar(ability.scaleMult);
+  }
+
+  rig.mobId = 'kirby';
+  rig.root.userData.mobId = 'kirby';
   return rig;
 }

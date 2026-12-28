@@ -11,6 +11,7 @@ import type {
   ToolMode,
 } from '../core/types';
 import { getMobPortraitDataUrl } from '../characters/mobTextures';
+import type { KirbyAbilityDef } from '../characters/kirbyCopySystem';
 import { MOB_FACTIONS, MOB_MAP, getMobsByFaction } from '../characters/roster';
 import { EQUIPPABLE_ITEMS, ITEM_GUIDE_MAP, type ItemId } from '../items/itemGuide';
 import { getItemIconDataUrl } from '../items/itemTextures';
@@ -55,6 +56,8 @@ export interface GameHudState {
   worldSizeX?: number;
   worldSizeZ?: number;
   worldMaxY?: number;
+  heroAbility?: KirbyAbilityDef | null;
+  heroEatenMobName?: string | null;
 }
 
 export interface GameHudCallbacks {
@@ -82,6 +85,10 @@ export interface GameHudCallbacks {
   onOpenLandmarks: () => void;
   onOpenSaveModal: () => void;
   onTakePhoto: () => void;
+  onHeroInhaleNearest: () => void;
+  onHeroUseSkill: () => void;
+  onHeroSpitOut: () => void;
+  onFocusHero: () => void;
 }
 
 export function renderGameHud(
@@ -135,7 +142,32 @@ export function renderGameHud(
   let tabsHtml = '';
   let slotsHtml = '';
 
-  if (state.toolMode === 'equip') {
+  if (state.toolMode === 'kirby' && state.mode === 'sandbox') {
+    const ab = state.heroAbility ?? null;
+    const portraitMob = ab ? ab.baseMobVisual : 'kirby';
+    const title = ab ? `${ab.icon} ${ab.nameZh}` : '⭐ 主角：星之卡比（原版粉红形态）';
+    const sub = ab
+      ? `已吃掉「${state.heroEatenMobName ?? '伙伴'}」· ${ab.descZh}`
+      : '点地面让卡比跑过去，点任意伙伴张大嘴巴吸进嘴里，吃什么就变成什么能力！';
+    tabsHtml = `<div class="hotbar-tab active" style="background:linear-gradient(135deg,#ec4899,#f59e0b);color:#fff;">⭐ 卡比主角模式 · 点地面移动 / 点伙伴吸入变身！</div>`;
+    slotsHtml = `
+      <div class="kirby-dock">
+        <div class="kirby-dock-info">
+          <img class="pixel-art kirby-dock-avatar" src="${getMobPortraitDataUrl(portraitMob)}" alt="Kirby" />
+          <div class="kirby-dock-text">
+            <strong>${escapeHtml(title)}</strong>
+            <span>${escapeHtml(sub)}</span>
+          </div>
+        </div>
+        <div class="kirby-dock-actions">
+          <button class="primary-btn kirby-btn-inhale" id="kirby-inhale-btn">🌪️ 吸附近伙伴</button>
+          <button class="primary-btn kirby-btn-skill" id="kirby-skill-btn">✨ ${escapeHtml(ab ? ab.skillNameZh : '星光蹦跳')}</button>
+          <button class="primary-btn amber" id="kirby-spit-btn" ${ab ? '' : 'disabled'} style="min-height:42px;padding:0 12px;font-size:13px;">💫 吐出还原</button>
+          <button class="icon-pill-btn" id="kirby-focus-btn" style="min-height:42px;padding:0 12px;font-size:13px;">🎯 找卡比</button>
+        </div>
+      </div>
+    `;
+  } else if (state.toolMode === 'equip') {
     tabsHtml = `<div class="hotbar-tab active">⚔️ 先选武器/工具，再点击场内任意人物装备！</div>`;
     const unequipSlot = `
       <button class="slot-btn ${state.selectedWeapon === null ? 'active' : ''}" data-pick-weapon="__none__">
@@ -253,6 +285,13 @@ export function renderGameHud(
     ${goalCardHtml}
 
     <div class="hud-right">
+      ${
+        state.mode === 'sandbox'
+          ? `<button class="rail-btn kirby-hero ${state.toolMode === 'kirby' ? 'active' : ''}" id="rail-kirby">
+              <span class="ico">⭐</span><span>玩卡比</span>
+            </button>`
+          : ''
+      }
       <button class="rail-btn ${state.toolMode === 'place' ? 'active' : ''}" id="rail-place">
         <span class="ico">🧱</span><span>搭方块</span>
       </button>
@@ -314,6 +353,7 @@ export function renderGameHud(
   overlayRoot.querySelector('#hud-photo')?.addEventListener('click', cb.onTakePhoto);
   overlayRoot.querySelector('#hud-goal-toggle')?.addEventListener('click', cb.onToggleGoalCollapsed);
 
+  overlayRoot.querySelector('#rail-kirby')?.addEventListener('click', () => cb.onSetToolMode('kirby'));
   overlayRoot.querySelector('#rail-place')?.addEventListener('click', () => cb.onSetToolMode('place'));
   overlayRoot.querySelector('#rail-break')?.addEventListener('click', () => cb.onSetToolMode('break'));
   overlayRoot.querySelector('#rail-mob')?.addEventListener('click', () => cb.onSetToolMode('mob'));
@@ -321,6 +361,10 @@ export function renderGameHud(
   overlayRoot.querySelector('#rail-slice')?.addEventListener('click', cb.onToggleSlice);
   overlayRoot.querySelector('#rail-reset-cam')?.addEventListener('click', cb.onResetCamera);
   overlayRoot.querySelector('#rail-verify')?.addEventListener('click', cb.onVerifyLevel);
+  overlayRoot.querySelector('#kirby-inhale-btn')?.addEventListener('click', cb.onHeroInhaleNearest);
+  overlayRoot.querySelector('#kirby-skill-btn')?.addEventListener('click', cb.onHeroUseSkill);
+  overlayRoot.querySelector('#kirby-spit-btn')?.addEventListener('click', cb.onHeroSpitOut);
+  overlayRoot.querySelector('#kirby-focus-btn')?.addEventListener('click', cb.onFocusHero);
 
   overlayRoot.querySelector('#slice-range')?.addEventListener('input', (e) => {
     const val = Number((e.target as HTMLInputElement).value);

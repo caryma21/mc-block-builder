@@ -15,6 +15,8 @@ import type {
 } from '../core/types';
 import { VoxelGrid } from '../core/voxelGrid';
 import { MOB_MAP, MOB_ROSTER } from '../characters/roster';
+import { isValidKirbyAbilityId, KIRBY_ABILITY_MAP } from '../characters/kirbyCopySystem';
+import { HERO_KIRBY_ID } from '../characters/mobController';
 import { ITEM_GUIDE_MAP, type ItemId } from '../items/itemGuide';
 import { getLevelById } from '../levels/levelData';
 import { LevelRunner } from '../levels/levelRunner';
@@ -192,17 +194,143 @@ export class AppController {
     }
     applyGroundPatches(this.sandboxGrid, this.sandboxGroundPatches);
     this.sandboxGrid.applySerializedVoxels(slot.voxels);
-    this.mountGameScene(this.sandboxGrid, slot.timeOfDay);
+    this.mountGameScene(this.sandboxGrid, slot.timeOfDay, 'kirby');
     if (this.activeScene) {
       const mc = this.activeScene.getMobController();
+      let hasHero = false;
       for (const m of slot.mobs) {
         const def = MOB_MAP[m.mobId];
-        mc.addMob(m.mobId, m.x, def.flying ? Math.max(2, m.y) : m.y - 0.5, m.z, m.id, false, m.heldItem);
+        const yPos = def.flying ? Math.max(2, m.y) : m.y - 0.5;
+        if (m.isHero || m.id === HERO_KIRBY_ID) {
+          const ab = isValidKirbyAbilityId(m.copiedAbility) ? m.copiedAbility : undefined;
+          mc.spawnHeroKirby(m.x, yPos, m.z, false, ab, m.eatenMobId, m.heldItem);
+          hasHero = true;
+        } else {
+          mc.addMob(m.mobId, m.x, yPos, m.z, m.id, false, m.heldItem);
+        }
+      }
+      if (!hasHero) {
+        const cx = Math.floor(this.sandboxGrid.sizeX / 2);
+        const cz = Math.floor(this.sandboxGrid.sizeZ / 2);
+        mc.spawnHeroKirby(cx, 0.5, Math.min(this.sandboxGrid.sizeZ - 2, cz + 2), false);
       }
     }
     this.sound.play('xp_ding');
     this.showToast(toastMsg ?? `📂 已读取「${slot.name}」！`);
     this.refreshHud();
+  }
+
+  private handleHeroUseSkill(): void {
+    if (!this.activeScene || !this.sandboxGrid) return;
+    const mc = this.activeScene.getMobController();
+    const res = mc.triggerHeroSkillMotion(this.sandboxGrid);
+    if (!res) return;
+
+    const { abilityId, x, y, z, facingAngle } = res;
+    const gx = Math.round(x);
+    const gz = Math.round(z);
+    const fx = Math.round(x + Math.sin(facingAngle) * 2);
+    const fz = Math.round(z + Math.cos(facingAngle) * 2);
+
+    if (abilityId === 'creeper') {
+      this.activeScene.spawnFireworks();
+      this.activeScene.spawnAbilityParticles(x, y, z, ['#4ade80', '#ff595e', '#ffca3a', '#38bdf8'], 32, 5.2);
+      this.sound.play('firework');
+      this.showToast('💣 彩虹礼花大爆破！放心，房子完好无损！', 2400);
+    } else if (abilityId === 'enderman') {
+      this.activeScene.spawnAbilityParticles(x, y, z, ['#a855f7', '#e879f9', '#312e81'], 28, 3.8);
+      this.activeScene.focusCameraAt(x, z, 26);
+      this.sound.play('mob_enderman');
+      this.showToast('👾 紫光瞬间移动！点远处地面也能直接瞬移哦！', 2400);
+    } else if (abilityId === 'dragon') {
+      this.activeScene.spawnFireworks();
+      this.activeScene.spawnAbilityParticles(x, y + 1, z, ['#a855f7', '#facc15', '#312e81', '#ec4899'], 36, 4.8);
+      this.sound.play('mob_dragon');
+      this.showToast('🐉 末影龙卡比腾空喷射紫金龙息！', 2400);
+    } else if (abilityId === 'fire') {
+      this.activeScene.spawnAbilityParticles(x, y, z, ['#ef4444', '#f97316', '#facc15'], 32, 4.2);
+      if (this.sandboxGrid.place(fx, 1, fz, 'lantern')) {
+        this.activeScene.syncGrid(this.sandboxGrid);
+        this.markSandboxDirty();
+      }
+      this.sound.play('firework');
+      this.showToast('🔥 烈焰星火环照亮四周，还点亮了一盏暖光提灯！', 2400);
+    } else if (abilityId === 'ice') {
+      let placed = 0;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const tx = gx + dx;
+          const tz = gz + dz;
+          if (this.sandboxGrid.inBounds(tx, 0, tz)) {
+            this.sandboxGrid.setInitial(tx, 0, tz, (dx + dz) % 2 === 0 ? 'snow' : 'ice', true);
+            placed++;
+          }
+        }
+      }
+      if (placed > 0) {
+        this.activeScene.syncGrid(this.sandboxGrid);
+        this.markSandboxDirty();
+      }
+      this.activeScene.spawnAbilityParticles(x, y, z, ['#e0f2fe', '#7dd3fc', '#38bdf8'], 30, 3.6);
+      this.sound.play('place_glass');
+      this.showToast('❄️ 冰雪铺地魔法！脚下变成亮晶晶的冰雪啦！', 2400);
+    } else if (abilityId === 'sword') {
+      this.activeScene.spawnAbilityParticles(x, y, z, ['#38bdf8', '#facc15', '#ffffff'], 28, 3.2);
+      this.sound.play('xp_ding');
+      this.showToast('⚔️ 旋风星光剑舞冲刺！超帅气！', 2200);
+    } else if (abilityId === 'archer') {
+      this.activeScene.spawnAbilityParticles(fx, y + 0.5, fz, ['#86efac', '#facc15', '#ffffff'], 26, 3.8);
+      this.sound.play('xp_ding');
+      this.showToast('🏹 三星连射星光箭！嗖嗖嗖！', 2200);
+    } else if (abilityId === 'giant') {
+      this.activeScene.spawnFireworks();
+      this.activeScene.spawnAbilityParticles(x, y, z, ['#fbbf24', '#cbd5e1', '#f472b6'], 30, 4.6);
+      this.sound.play('victory');
+      this.showToast('💪 巨型卡比超级震地跳！全场伙伴一起开心蹦起来啦！', 2600);
+    } else if (abilityId === 'water') {
+      this.activeScene.spawnAbilityParticles(x, y, z, ['#67e8f9', '#38bdf8', '#fda4af'], 32, 4.2);
+      this.sound.play('place_water');
+      this.showToast('🫧 美西螈水精灵喷出梦幻粉蓝泡泡泉！', 2400);
+    } else if (abilityId === 'speed') {
+      this.activeScene.spawnAbilityParticles(x, y, z, ['#fde047', '#f59e0b', '#ff8fab'], 24, 3.0);
+      this.sound.play('mob_cat');
+      this.showToast('🐾 闪电萌宠疾风冲刺！跑得飞快！', 2200);
+    } else if (abilityId === 'fly_nature') {
+      let flowers = 0;
+      for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1]]) {
+        if (this.sandboxGrid.place(gx + dx, 1, gz + dz, 'flower')) flowers++;
+      }
+      if (flowers > 0) {
+        this.activeScene.syncGrid(this.sandboxGrid);
+        this.markSandboxDirty();
+      }
+      this.activeScene.spawnAbilityParticles(x, y, z, ['#f472b6', '#fbcfe8', '#fde047'], 30, 4.0);
+      this.sound.play('mob_allay');
+      this.showToast('🌸 花仙卡比洒下樱花雨，地面开出了小花！', 2400);
+    } else if (abilityId === 'magic') {
+      const placedCake = this.sandboxGrid.place(fx, 1, fz, 'cake');
+      if (placedCake) {
+        this.activeScene.syncGrid(this.sandboxGrid);
+        this.markSandboxDirty();
+      }
+      this.activeScene.spawnFireworks();
+      this.activeScene.spawnAbilityParticles(fx, y, fz, ['#c084fc', '#f472b6', '#facc15'], 30, 4.4);
+      this.sound.play('victory');
+      this.showToast(placedCake ? '🧙 变变变！魔法卡比变出了一个 🎂 草莓大蛋糕！' : '🧙 魔法卡比挥动魔杖放出漫天星光！', 2600);
+    } else if (abilityId === 'bounce') {
+      this.activeScene.spawnAbilityParticles(x, y, z, ['#4ade80', '#86efac', '#facc15'], 26, 5.0);
+      this.sound.play('mob_slime');
+      this.showToast('🟢 超级果冻弹簧跳！一跃飞上高空！', 2200);
+    } else if (abilityId === 'hypernova') {
+      this.activeScene.spawnFireworks();
+      this.activeScene.spawnAbilityParticles(x, y + 1, z, ['#ff595e', '#ffca3a', '#8ac926', '#38bdf8', '#c084fc'], 40, 5.2);
+      this.sound.play('victory');
+      this.showToast('🌈 彩虹传送之星大爆发！漫天七彩星雨！', 2600);
+    } else {
+      this.activeScene.spawnAbilityParticles(x, y, z, ['#ff70a6', '#facc15', '#ffffff'], 20, 3.6);
+      this.sound.play('mob_allay');
+      this.showToast('⭐ 啵哟！点任意伙伴或按「🌪️ 吸附近伙伴」就能吃掉ta变身获得超能力哦！', 2800);
+    }
   }
 
   private getEffectiveUnlockedMobs(): MobId[] {
@@ -319,7 +447,7 @@ export class AppController {
     return this.sandboxGrid!;
   }
 
-  private mountGameScene(grid: VoxelGrid, initialTime: TimeOfDay): void {
+  private mountGameScene(grid: VoxelGrid, initialTime: TimeOfDay, initialTool: ToolMode = 'place'): void {
     this.root.innerHTML = `
       <div class="game-shell">
         <div class="canvas-host" id="canvas-host"></div>
@@ -330,7 +458,7 @@ export class AppController {
     this.hudRoot = this.root.querySelector('#hud-overlay') as HTMLElement;
 
     this.timeOfDay = initialTime;
-    this.toolMode = 'place';
+    this.toolMode = initialTool;
     this.sliceOpen = false;
     this.sliceY = grid.maxY;
     this.goalCollapsed = false;
@@ -395,6 +523,33 @@ export class AppController {
         if (this.verifying) return;
         const ctrl = scene.getMobController();
         const def = MOB_MAP[mobId];
+        const clickedActor = ctrl.getActor(actorId);
+
+        if (this.toolMode === 'kirby' && this.mode === 'sandbox') {
+          if (clickedActor?.isHero) {
+            this.handleHeroUseSkill();
+            return;
+          }
+          const hero = ctrl.getHeroKirby();
+          if (hero && clickedActor) {
+            const dist = Math.hypot(clickedActor.x - hero.x, clickedActor.z - hero.z);
+            if (dist > 18) {
+              // Run closer toward faraway target first
+              ctrl.commandHeroMoveTo(clickedActor.x, clickedActor.z, this.getCurrentGrid());
+              this.sound.play('mob_allay');
+              this.showToast(`⭐ 卡比正跑向「${def.nameZh}」，靠近后再点一次即可吸入！`, 2000);
+              return;
+            }
+            const started = ctrl.startHeroInhale(actorId);
+            if (started) {
+              this.sound.play('kirby_inhale');
+              scene.spawnAbilityParticles(clickedActor.x, clickedActor.y, clickedActor.z, ['#fff1f2', '#ff70a6', '#fde047'], 18, 2.2);
+              this.showToast(`🌪️ 呼——卡比正在吸入「${def.nameZh}」！`, 1400);
+            }
+            return;
+          }
+        }
+
         if (this.toolMode === 'equip') {
           ctrl.equipMob(actorId, this.selectedWeapon);
           this.markSandboxDirty();
@@ -409,6 +564,10 @@ export class AppController {
           return;
         }
         if (this.toolMode === 'break') {
+          if (clickedActor?.isHero) {
+            this.showToast('⭐ 主角卡比不能拆除哦！', 1600);
+            return;
+          }
           // Allow removing placed non-starter mobs in break mode
           const isLevelInitial =
             this.mode === 'puzzle' && this.runner?.level.initialMobs.some((m) => m.id === actorId);
@@ -436,9 +595,33 @@ export class AppController {
           this.showToast(def.pokeTextZh, 2200);
         }
       },
+      onTapKirbyGround: (cell) => {
+        if (this.verifying || this.mode !== 'sandbox') return;
+        const ctrl = scene.getMobController();
+        const moveRes = ctrl.commandHeroMoveTo(cell.x, cell.z, this.getCurrentGrid());
+        if (moveRes?.teleported) {
+          this.sound.play('mob_enderman');
+          scene.spawnAbilityParticles(moveRes.x, moveRes.y, moveRes.z, ['#a855f7', '#e879f9', '#facc15'], 24, 3.6);
+          scene.focusCameraAt(moveRes.x, moveRes.z, 26);
+        } else if (moveRes) {
+          this.sound.play('ui_click');
+          scene.spawnAbilityParticles(cell.x, cell.y + 0.6, cell.z, ['#ff8fab', '#fde047'], 8, 2.0);
+        }
+      },
+      onHeroInhaleComplete: (evt) => {
+        const eatenDef = MOB_MAP[evt.eatenMobId];
+        this.sound.play('kirby_transform');
+        this.markSandboxDirty();
+        this.showToast(
+          `${evt.ability.icon} 变身成功！卡比吃掉了「${eatenDef.nameZh}」，变成「${evt.ability.nameZh}」！快点下方释放超能力！`,
+          3400,
+        );
+        this.refreshHud();
+      },
     });
 
     scene.mount(canvasHost);
+    scene.setToolMode(initialTool);
     scene.setTimeOfDay(initialTime);
     scene.syncGrid(grid);
     scene.resetCamera(grid.sizeX, grid.sizeZ);
@@ -487,15 +670,21 @@ export class AppController {
     this.selectedMobFaction = 'kirby';
     this.selectedWeapon = 'warp_star';
 
-    this.mountGameScene(this.sandboxGrid, 'day');
+    this.mountGameScene(this.sandboxGrid, 'day', 'kirby');
     if (!this.activeScene) return;
 
     const cx = Math.floor(this.sandboxGrid.sizeX / 2);
     const cz = Math.floor(this.sandboxGrid.sizeZ / 2);
     const ctrl = this.activeScene.getMobController();
-    ctrl.addMob('steve', Math.max(1, cx - 2), 0.5, Math.min(this.sandboxGrid.sizeZ - 2, cz + 2), undefined, false, 'diamond_sword');
-    ctrl.addMob('kirby', cx, 0.5, Math.min(this.sandboxGrid.sizeZ - 2, cz + 2), undefined, false, 'warp_star');
-    ctrl.addMob('cat', Math.min(this.sandboxGrid.sizeX - 2, cx + 2), 0.5, Math.min(this.sandboxGrid.sizeZ - 2, cz + 2));
+    // Protagonist Hero Kirby at center + diverse classic characters right nearby ready to inhale & copy!
+    ctrl.spawnHeroKirby(cx, 0.5, Math.min(this.sandboxGrid.sizeZ - 2, cz + 2), false);
+    ctrl.addMob('creeper', Math.max(1, cx - 3), 0.5, Math.min(this.sandboxGrid.sizeZ - 2, cz + 1));
+    ctrl.addMob('enderman', Math.min(this.sandboxGrid.sizeX - 2, cx + 3), 0.5, Math.min(this.sandboxGrid.sizeZ - 2, cz + 1));
+    ctrl.addMob('steve', Math.max(1, cx - 2), 0.5, Math.max(1, cz - 2), undefined, false, 'diamond_sword');
+    ctrl.addMob('snow_golem', Math.min(this.sandboxGrid.sizeX - 2, cx + 2), 0.5, Math.max(1, cz - 2));
+    ctrl.addMob('cat', Math.min(this.sandboxGrid.sizeX - 2, cx + 4), 0.5, Math.min(this.sandboxGrid.sizeZ - 2, cz + 3));
+    ctrl.addMob('ender_dragon', cx, 3.8, Math.max(1, cz - 5));
+    this.showToast('⭐ 主角卡比登场！点任意伙伴张嘴吸入，吃什么就能变成什么超能力！点「🧱 搭方块」可随时建房！', 3800);
     this.refreshHud();
   }
 
@@ -517,17 +706,29 @@ export class AppController {
     this.selectedMobFaction = 'kirby';
     this.selectedWeapon = 'warp_star';
 
-    this.mountGameScene(this.sandboxGrid, 'day');
+    this.mountGameScene(this.sandboxGrid, 'day', 'kirby');
     if (!this.activeScene) return;
 
     const ctrl = this.activeScene.getMobController();
-    for (const m of getTemplateCompanions(templateId)) {
+    const companions = getTemplateCompanions(templateId);
+    let heroPlaced = false;
+    for (const m of companions) {
       const def = MOB_MAP[m.mobId];
       const yPos = def.flying ? Math.max(2.2, m.y) : m.y - 0.5;
-      ctrl.addMob(m.mobId, m.x, yPos, m.z, m.id, false, m.heldItem);
+      if (!heroPlaced && m.mobId === 'kirby') {
+        ctrl.spawnHeroKirby(m.x, yPos, m.z, false, undefined, undefined, m.heldItem);
+        heroPlaced = true;
+      } else {
+        ctrl.addMob(m.mobId, m.x, yPos, m.z, m.id, false, m.heldItem);
+      }
+    }
+    if (!heroPlaced) {
+      const cx = Math.floor(this.sandboxGrid.sizeX / 2);
+      const cz = Math.floor(this.sandboxGrid.sizeZ / 2);
+      ctrl.spawnHeroKirby(cx, 0.5, cz + 4, false);
     }
     this.activeScene.spawnFireworks();
-    this.showToast(`${tpl.icon} 欢迎来到「${tpl.nameZh}」！点「🏠 屋顶透视」可看屋里的大蛋糕和家具哦！`, 3400);
+    this.showToast(`⭐ 主角卡比降临「${tpl.nameZh}」！点伙伴吸入变身复制能力，或切「🧱 搭方块」自由建房！`, 3600);
     this.refreshHud();
   }
 
@@ -612,6 +813,14 @@ export class AppController {
         worldSizeX: grid.sizeX,
         worldSizeZ: grid.sizeZ,
         worldMaxY: grid.maxY,
+        heroAbility: (() => {
+          const hero = ctrl.getHeroKirby();
+          return hero?.copiedAbility ? KIRBY_ABILITY_MAP[hero.copiedAbility] : null;
+        })(),
+        heroEatenMobName: (() => {
+          const hero = ctrl.getHeroKirby();
+          return hero?.eatenMobId ? MOB_MAP[hero.eatenMobId].nameZh : null;
+        })(),
       },
       {
         onHome: () => {
@@ -669,7 +878,11 @@ export class AppController {
           this.toolMode = m;
           this.sound.play('ui_click');
           this.activeScene?.setToolMode(m);
-          if (m === 'equip') {
+          if (m === 'kirby') {
+            const hero = this.activeScene?.getMobController().getHeroKirby();
+            if (hero) this.activeScene?.focusCameraAt(hero.x, hero.z, 26);
+            this.showToast('⭐ 卡比主角模式！点地面移动，点伙伴张大嘴吸入变身！', 2600);
+          } else if (m === 'equip') {
             this.showToast('⚔️ 先在下方选武器，再点击院子里的人物就能给它装备！', 2600);
           }
           this.refreshHud();
@@ -910,6 +1123,43 @@ export class AppController {
           this.sound.play('xp_ding');
           const url = this.activeScene.capturePhotoDataUrl();
           if (url) showPhotoModal(this.root, url);
+        },
+        onHeroInhaleNearest: () => {
+          if (!this.activeScene) return;
+          const mc = this.activeScene.getMobController();
+          const nearest = mc.findNearestEdibleMob(12);
+          if (!nearest) {
+            this.sound.play('gentle_fail');
+            this.showToast('👀 附近 12 格内没有伙伴哦！先点地面走到伙伴旁边，或点「🐾 放角色」放几个出来！', 2800);
+            return;
+          }
+          const started = mc.startHeroInhale(nearest.id);
+          if (started) {
+            this.sound.play('kirby_inhale');
+            this.activeScene.spawnAbilityParticles(nearest.x, nearest.y, nearest.z, ['#fff1f2', '#ff70a6', '#fde047'], 18, 2.2);
+            this.showToast(`🌪️ 呼——卡比张大嘴巴吸入了「${MOB_MAP[nearest.mobId].nameZh}」！`, 1600);
+          }
+        },
+        onHeroUseSkill: () => {
+          this.handleHeroUseSkill();
+        },
+        onHeroSpitOut: () => {
+          if (!this.activeScene || !this.sandboxGrid) return;
+          const mc = this.activeScene.getMobController();
+          const res = mc.spitOutHeroAbility(this.sandboxGrid);
+          if (!res) return;
+          this.sound.play('kirby_spit');
+          this.activeScene.spawnAbilityParticles(res.x, res.y, res.z, ['#facc15', '#ff8fab', '#ffffff'], 22, 3.6);
+          this.markSandboxDirty();
+          this.showToast(`💫 噗！卡比把「${MOB_MAP[res.restoredMobId].nameZh}」完好吐出来啦，变回粉红卡比！`, 2600);
+          this.refreshHud();
+        },
+        onFocusHero: () => {
+          const hero = this.activeScene?.getMobController().getHeroKirby();
+          if (!hero) return;
+          this.sound.play('ui_click');
+          this.activeScene?.focusCameraAt(hero.x, hero.z, 24);
+          this.showToast('🎯 镜头已锁定主角星之卡比！', 1600);
         },
       },
     );
